@@ -1,0 +1,74 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RolUsuario {
+  COORDINADOR
+  PROFESOR
+}
+
+enum Carrera {
+  ICInf
+  IECI
+}
+
+enum TipoPractica {
+  PRACTICA_1
+  PRACTICA_2
+}
+
+enum MedioAtencion {
+  PRESENCIAL
+  VIDEOCONFERENCIA
+  CORREO
+  OTRO
+}
+
+model Usuario {
+  id        Int        @id @default(autoincrement())
+  rut       String     @unique
+  nombre    String
+  email     String     @unique
+  password  String
+  rol       RolUsuario @default(PROFESOR)
+  activo    Boolean    @default(true)
+  creadoEn  DateTime   @default(now())
+
+  consultasAtendidas Consulta[]
+}
+
+model Estudiante {
+  id           Int          @id @default(autoincrement())
+  rut          String       @unique
+  nombres      String
+  apellidos    String
+  email        String       @unique // @alumnos.ubiobio.cl
+  telefono     String?
+  carrera      Carrera
+  practica     TipoPractica
+  semestre     String       // ej: "2026-2"
+  creadoEn     DateTime     @default(now())
+
+  consultas    Consulta[]
+}
+
+model Consulta {
+  id             Int           @id @default(autoincrement())
+  fecha          DateTime      @default(now())
+  medio          MedioAtencion @default(PRESENCIAL)
+  motivo         String
+  descripcion    String
+  respuesta      String?
+  acuerdos       String?
+
+  estudianteId   Int
+  estudiante     Estudiante    @relation(fields: [estudianteId], references: [id])
+
+  atendidoPorId  Int
+  atendidoPor    Usuario       @relation(fields: [atendidoPorId], references: [id])
+}
