@@ -17,9 +17,17 @@ function calcularDv(cuerpo) {
   return String(resto);
 }
 
+// "123456785" -> "12.345.678-5"
+export function formatearRut(rut = '') {
+  const limpio = limpiarRut(rut);
+  const cuerpo = limpio.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${cuerpo}-${limpio.slice(-1)}`;
+}
+
 // true si el RUT tiene 7 u 8 dígitos y el dígito verificador coincide
 export function rutEsValido(rut) {
   const limpio = limpiarRut(rut);
   if (!/^\d{7,8}[0-9K]$/.test(limpio)) return false;
   return calcularDv(limpio.slice(0, -1)) === limpio.slice(-1);
 }
+

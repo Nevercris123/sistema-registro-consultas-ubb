@@ -49,7 +49,7 @@ async function main() {
     where: { email: "camila.rojas2201@alumnos.ubiobio.cl" },
     update: { rut: "20.456.789-1" },
     create: {
-      rut: "20.456.789-3",
+      rut: "20.456.789-1",
       nombres: "Camila Fernanda",
       apellidos: "Rojas Silva",
       email: "camila.rojas2201@alumnos.ubiobio.cl",
