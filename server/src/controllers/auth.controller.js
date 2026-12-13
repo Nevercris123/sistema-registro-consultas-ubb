@@ -11,7 +11,11 @@ export async function login(req, res) {
     const resultado = await iniciarSesion(correo, contrasena);
     return res.status(200).json(resultado);
   } catch (error) {
-    return res.status(401).json({ mensaje: error.message });
+    if (error.statusCode === 401) {
+      return res.status(401).json({ mensaje: error.message });
+    }
+    console.error(error);
+    return res.status(500).json({ mensaje: 'Error interno del servidor' });
   }
 }
 

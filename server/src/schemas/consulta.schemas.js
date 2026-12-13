@@ -1,4 +1,5 @@
 import { ValidationError } from '../utils/errores.js';
+import { rutEsValido, formatearRut } from '../utils/rut.js';
 
 export const CARRERAS_VALIDAS = ['ICInf', 'IECI'];
 export const PRACTICAS_VALIDAS = ['PRACTICA_1', 'PRACTICA_2'];
@@ -12,10 +13,10 @@ export const validarCrearEstudiante = (body) => {
   const { rut, nombres, apellidos, email, telefono, carrera, practica, semestre } = body ?? {};
 
   // 1. RUT
-  if (rut === undefined || rut === null || String(rut).trim().length < 8) {
-    throw new ValidationError('El RUT del estudiante es obligatorio y debe tener formato válido', 'rut');
+  if (!rutEsValido(rut)) {
+    throw new ValidationError('El RUT del estudiante no es válido', 'rut');
   }
-  const rutLimpio = String(rut).trim().toUpperCase();
+  const rutLimpio = formatearRut(rut); // siempre XX.XXX.XXX-X
 
   // 2. Nombres y apellidos
   if (!nombres || String(nombres).trim().length < 2 || !TIENE_LETRAS_REGEX.test(String(nombres))) {
