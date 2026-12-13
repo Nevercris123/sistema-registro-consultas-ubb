@@ -33,7 +33,7 @@ export default function RegistrarConsulta() {
   const [formConsulta, setFormConsulta] = useState({
     estudianteId: '',
     medio: 'PRESENCIAL',
-    motivo: 'Validación de centro de práctica',
+    motivo: 'Validación de proyecto',
     descripcion: '',
     respuesta: '',
     acuerdos: '',
@@ -121,7 +121,7 @@ export default function RegistrarConsulta() {
       setFormConsulta({
         estudianteId: '',
         medio: 'PRESENCIAL',
-        motivo: 'Validación de centro de práctica',
+        motivo: 'Validación de proyecto',
         descripcion: '',
         respuesta: '',
         acuerdos: '',
@@ -284,7 +284,7 @@ export default function RegistrarConsulta() {
                 ) : (
                   consultas.map((c) => (
                     <tr key={c.id}>
-                      <td>{new Date(c.fecha).toLocaleDateString('es-CL')}</td>
+                      <td>{new Date(c.fecha).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}</td>
                       <td>
                         <strong>
                           {c.estudiante?.nombres} {c.estudiante?.apellidos}
@@ -422,19 +422,13 @@ export default function RegistrarConsulta() {
                 value={formConsulta.motivo}
                 onChange={(e) => setFormConsulta({ ...formConsulta, motivo: e.target.value })}
               >
-                <option value="Validación de centro de práctica">
-                  Validación de centro de práctica
-                </option>
+                <option value="Validación de proyecto">Validación de proyecto</option>
+                <option value="Problema técnico">Problema técnico</option>
                 <option value="Problema con empresa o supervisor">
                   Problema con empresa o supervisor
                 </option>
-                <option value="Revisión de informe o plazos">
-                  Revisión de informe o plazos
-                </option>
-                <option value="Cambio o caída de práctica">
-                  Cambio o caída de práctica
-                </option>
-                <option value="Consulta administrativa">Consulta administrativa</option>
+                <option value="Plazos o informes">Plazos o informes</option>
+                <option value="Administrativo">Administrativo</option>
               </select>
             </div>
           </div>
