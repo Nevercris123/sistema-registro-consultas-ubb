@@ -45,9 +45,9 @@ async function main() {
     },
   });
 
-  await prisma.estudiante.upsert({
-    where: { rut: "20.456.789-3" },
-    update: {},
+   await prisma.estudiante.upsert({
+    where: { email: "camila.rojas2201@alumnos.ubiobio.cl" },
+    update: { rut: "20.456.789-1" },
     create: {
       rut: "20.456.789-3",
       nombres: "Camila Fernanda",
