@@ -4,10 +4,14 @@ import {
   registrarEstudiante,
   listarConsultas,
   registrarConsulta,
+  actualizarConsulta,
+  cambiarEstadoConsulta,
+  anularConsulta,
 } from '../controllers/consulta.controller.js';
 import {
   crearEstudianteMiddleware,
   crearConsultaMiddleware,
+  actualizarConsultaMiddleware,
 } from '../middlewares/consulta.middleware.js';
 import { autenticar, permitirRoles } from '../middlewares/auth.middleware.js';
 
@@ -20,5 +24,8 @@ router.post('/estudiantes', permitirRoles('COORDINADOR', 'PROFESOR'), crearEstud
 
 router.get('/', permitirRoles('COORDINADOR', 'PROFESOR'), listarConsultas);
 router.post('/', permitirRoles('COORDINADOR', 'PROFESOR'), crearConsultaMiddleware, registrarConsulta);
+router.put('/:id', permitirRoles('COORDINADOR', 'PROFESOR'), actualizarConsultaMiddleware, actualizarConsulta);
+router.patch('/:id/estado', permitirRoles('COORDINADOR', 'PROFESOR'), cambiarEstadoConsulta);
+router.delete('/:id', permitirRoles('COORDINADOR', 'PROFESOR'), anularConsulta);
 
 export default router;

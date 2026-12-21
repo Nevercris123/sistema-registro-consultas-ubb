@@ -1,4 +1,8 @@
-import { validarCrearEstudiante, validarCrearConsulta } from '../schemas/consulta.schemas.js';
+import {
+  validarCrearEstudiante,
+  validarCrearConsulta,
+  validarActualizarConsulta,
+} from '../schemas/consulta.schemas.js';
 import { manejarError } from '../utils/errores.js';
 
 export const verificarCrearEstudiante = (req, res, next) => {
@@ -19,12 +23,15 @@ export const verificarCrearConsulta = (req, res, next) => {
   }
 };
 
-// POST /api/consultas/estudiantes
-export const crearEstudianteMiddleware = [
-  verificarCrearEstudiante,
-];
+export const verificarActualizarConsulta = (req, res, next) => {
+  try {
+    req.body = validarActualizarConsulta(req.body);
+    next();
+  } catch (error) {
+    return manejarError(res, error);
+  }
+};
 
-// POST /api/consultas
-export const crearConsultaMiddleware = [
-  verificarCrearConsulta,
-];
+export const crearEstudianteMiddleware = [verificarCrearEstudiante];
+export const crearConsultaMiddleware = [verificarCrearConsulta];
+export const actualizarConsultaMiddleware = [verificarActualizarConsulta];
