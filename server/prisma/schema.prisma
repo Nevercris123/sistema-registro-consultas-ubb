@@ -29,6 +29,11 @@ enum MedioAtencion {
   OTRO
 }
 
+enum EstadoConsulta {
+  PENDIENTE
+  RESUELTA
+}
+
 model Usuario {
   id        Int        @id @default(autoincrement())
   rut       String     @unique
@@ -58,17 +63,24 @@ model Estudiante {
 }
 
 model Consulta {
-  id             Int           @id @default(autoincrement())
-  fecha          DateTime      @default(now())
-  medio          MedioAtencion @default(PRESENCIAL)
+  id             Int            @id @default(autoincrement())
+  fecha          DateTime       @default(now())
+  actualizadoEn  DateTime       @default(now()) @updatedAt
+  medio          MedioAtencion  @default(PRESENCIAL)
   motivo         String
   descripcion    String
   respuesta      String?
   acuerdos       String?
+  estado         EstadoConsulta @default(RESUELTA)
+  anulada        Boolean        @default(false)
 
   estudianteId   Int
-  estudiante     Estudiante    @relation(fields: [estudianteId], references: [id])
+  estudiante     Estudiante     @relation(fields: [estudianteId], references: [id])
 
   atendidoPorId  Int
-  atendidoPor    Usuario       @relation(fields: [atendidoPorId], references: [id])
+  atendidoPor    Usuario        @relation(fields: [atendidoPorId], references: [id])
+
+  @@index([fecha])
+  @@index([estado])
+  @@index([estudianteId])
 }
