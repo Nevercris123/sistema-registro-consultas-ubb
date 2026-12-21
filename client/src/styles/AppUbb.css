@@ -86,6 +86,74 @@ body {
   padding: 0 1rem;
 }
 
+/* KPIs ejecutivos */
+.kpis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.kpi-card {
+  background: #fff;
+  padding: 14px 18px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.kpi-card.clickeable {
+  cursor: pointer;
+}
+
+.kpi-card.activo-pendiente {
+  background: #fffbeb;
+  border: 1.5px solid #f59e0b;
+}
+
+.kpi-card.activo-resuelta {
+  background: #ecfdf5;
+  border: 1.5px solid #10b981;
+}
+
+.kpi-titulo {
+  font-size: 0.75rem;
+  color: #64748b;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.kpi-titulo.pendiente {
+  color: #b45309;
+}
+
+.kpi-titulo.resuelta {
+  color: #047857;
+}
+
+.kpi-valor {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin-top: 4px;
+}
+
+.kpi-valor.pendiente {
+  color: #d97706;
+}
+
+.kpi-valor.resuelta {
+  color: #059669;
+}
+
+.kpi-valor-texto {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #003366;
+  margin-top: 8px;
+}
+
+/* Tarjeta principal */
 .tarjeta {
   background: white;
   border-radius: 8px;
@@ -115,10 +183,122 @@ body {
 
 .acciones-header {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
-/* Formularios y Select corregidos */
+/* Barra de búsqueda, filtros desplegables y selector de vista */
+.barra-controles {
+  background: #f8fafc;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.barra-fila-principal {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.input-busqueda-global {
+  flex: 1 1 240px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  font-size: 0.88rem;
+  margin: 0;
+}
+
+.btn-toggle-filtros {
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #003366;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.btn-toggle-filtros.activo {
+  border-color: #004b93;
+  background: #eff6ff;
+}
+
+.badge-contador-filtros {
+  background: #004b93;
+  color: #fff;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 0.7rem;
+}
+
+.flecha-filtro {
+  font-size: 0.65rem;
+}
+
+.switch-vista {
+  display: inline-flex;
+  background: #e2e8f0;
+  border-radius: 6px;
+  padding: 3px;
+}
+
+.btn-vista {
+  padding: 6px 12px;
+  border-radius: 5px;
+  border: none;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: transparent;
+  color: #475569;
+}
+
+.btn-vista.activo {
+  background: #004b93;
+  color: #fff;
+}
+
+.panel-filtros-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+  align-items: center;
+}
+
+.select-filtro {
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  font-size: 0.83rem;
+  margin: 0;
+}
+
+.btn-limpiar-filtros {
+  padding: 7px 12px;
+  border-radius: 6px;
+  border: 1px solid #fca5a5;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Formularios y Select */
 .campo {
   margin-bottom: 0.95rem;
 }
@@ -211,8 +391,13 @@ textarea:focus {
   cursor: pointer;
 }
 
-.btn-secundario:hover {
+.btn-secundario:hover:not(:disabled) {
   background: #bae6fd;
+}
+
+.btn-secundario:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-cancelar {
@@ -224,6 +409,12 @@ textarea:focus {
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.btn-crear-rapido {
+  align-self: flex-start;
+  font-size: 0.78rem;
+  padding: 6px 10px;
 }
 
 /* Modales */
@@ -284,7 +475,7 @@ textarea:focus {
   border-top: 1px solid #e2e8f0;
 }
 
-/* Tabla */
+/* Tabla y Acciones */
 .tabla-responsive {
   overflow-x: auto;
 }
@@ -309,6 +500,12 @@ textarea:focus {
   vertical-align: top;
 }
 
+.celda-vacia {
+  text-align: center;
+  padding: 28px !important;
+  color: #94a3b8;
+}
+
 .tag-carrera {
   background: #dbeafe;
   color: #1e40af;
@@ -316,6 +513,194 @@ textarea:focus {
   border-radius: 4px;
   font-weight: bold;
   font-size: 0.75rem;
+}
+
+.badge-estado {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: none;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.badge-estado.pendiente {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.badge-estado.resuelta {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.acciones-fila {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-accion-tabla {
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.btn-accion-tabla:hover {
+  background: #f8fafc;
+}
+
+.btn-accion-tabla.anular {
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+.btn-accion-tabla.anular:hover {
+  background: #fef2f2;
+}
+
+.paginacion-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+  font-size: 0.83rem;
+  color: #475569;
+}
+
+.paginacion-botones {
+  display: flex;
+  gap: 8px;
+}
+
+/* Vista agrupada por estudiante y Expediente */
+.lista-expedientes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card-expediente {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 14px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #fff;
+}
+
+.expediente-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.expediente-nombre {
+  font-size: 0.95rem;
+  color: #0f172a;
+}
+
+.expediente-practica {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.expediente-sub {
+  font-size: 0.82rem;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+.expediente-acciones {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pill-consultas {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.pill-pendientes {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.expediente-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.expediente-ficha {
+  background: #f8fafc;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  color: #334155;
+}
+
+.expediente-timeline {
+  border-left: 3px solid #004b93;
+  padding-left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.timeline-item {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px;
+  background: #fff;
+}
+
+.timeline-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.timeline-estado-pendiente {
+  font-weight: 700;
+  color: #b45309;
+}
+
+.timeline-estado-resuelta {
+  font-weight: 700;
+  color: #047857;
+}
+
+.timeline-motivo {
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 4px;
+}
+
+.timeline-desc {
+  font-size: 0.84rem;
+  margin: 0 0 6px 0;
+  color: #334155;
 }
 
 .texto-detalle {
@@ -401,6 +786,9 @@ textarea:focus {
   padding: 0.65rem 0.85rem;
   font-size: 0.84rem;
   color: #991b1b;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .busq-opcion {

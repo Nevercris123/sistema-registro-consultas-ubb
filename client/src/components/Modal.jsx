@@ -1,6 +1,12 @@
 import { useEffect } from "react";
 
-export default function Modal({ abierto, onCerrar, titulo, children }) {
+export default function Modal({
+  abierto,
+  onCerrar,
+  titulo,
+  cerrarAlHacerClickAfuera = true,
+  children,
+}) {
   useEffect(() => {
     if (!abierto) return;
     document.body.style.overflow = "hidden";
@@ -19,7 +25,10 @@ export default function Modal({ abierto, onCerrar, titulo, children }) {
   if (!abierto) return null;
 
   return (
-    <div className="modal-overlay" onClick={onCerrar}>
+    <div
+      className="modal-overlay"
+      onClick={cerrarAlHacerClickAfuera ? onCerrar : undefined}
+    >
       <div className="modal-caja" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{titulo}</h3>
