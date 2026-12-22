@@ -1,5 +1,6 @@
 import {
-  listarEstudiantesService,
+  obtenerCatalogosService,
+  listarInscripcionesService,
   crearEstudianteService,
   listarConsultasService,
   registrarConsultaService,
@@ -8,11 +9,28 @@ import {
   anularConsultaService,
 } from '../services/consulta.service.js';
 
-export const listarEstudiantes = async (req, res, next) => {
+// Responde los errores conocidos (statusCode) y delega el resto al manejador global
+const responderError = (res, next, error) => {
+  if (error.statusCode) {
+    return res.status(error.statusCode).json({ mensaje: error.message });
+  }
+  next(error);
+};
+
+export const obtenerCatalogos = async (req, res, next) => {
+  try {
+    const catalogos = await obtenerCatalogosService();
+    return res.status(200).json({ data: catalogos });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const listarInscripciones = async (req, res, next) => {
   try {
     const { q } = req.query;
-    const estudiantes = await listarEstudiantesService(q || '');
-    return res.status(200).json({ data: estudiantes });
+    const inscripciones = await listarInscripcionesService(q || '');
+    return res.status(200).json({ data: inscripciones });
   } catch (error) {
     next(error);
   }
@@ -20,16 +38,13 @@ export const listarEstudiantes = async (req, res, next) => {
 
 export const registrarEstudiante = async (req, res, next) => {
   try {
-    const estudiante = await crearEstudianteService(req.body);
+    const inscripcion = await crearEstudianteService(req.body, req.usuario);
     return res.status(201).json({
-      message: 'Estudiante registrado exitosamente.',
-      data: estudiante,
+      message: 'Estudiante registrado e inscrito exitosamente.',
+      data: inscripcion,
     });
   } catch (error) {
-    if (error.statusCode) {
-      return res.status(error.statusCode).json({ mensaje: error.message });
-    }
-    next(error);
+    responderError(res, next, error);
   }
 };
 
@@ -48,21 +63,18 @@ export const listarConsultas = async (req, res, next) => {
 
 export const registrarConsulta = async (req, res, next) => {
   try {
-    const atendidoPorId = req.usuario?.id || req.user?.id;
-    if (!atendidoPorId) {
+    const idUsuario = req.usuario?.id;
+    if (!idUsuario) {
       return res.status(401).json({ mensaje: 'No se pudo identificar al usuario desde la sesión.' });
     }
 
-    const consulta = await registrarConsultaService(req.body, atendidoPorId);
+    const consulta = await registrarConsultaService(req.body, idUsuario);
     return res.status(201).json({
       message: 'Consulta registrada exitosamente.',
       data: consulta,
     });
   } catch (error) {
-    if (error.statusCode) {
-      return res.status(error.statusCode).json({ mensaje: error.message });
-    }
-    next(error);
+    responderError(res, next, error);
   }
 };
 
@@ -74,26 +86,20 @@ export const actualizarConsulta = async (req, res, next) => {
       data: consulta,
     });
   } catch (error) {
-    if (error.statusCode) {
-      return res.status(error.statusCode).json({ mensaje: error.message });
-    }
-    next(error);
+    responderError(res, next, error);
   }
 };
 
 export const cambiarEstadoConsulta = async (req, res, next) => {
   try {
-    const { estado } = req.body;
+    const { estado } = req.body ?? {};
     const consulta = await cambiarEstadoConsultaService(req.params.id, estado, req.usuario);
     return res.status(200).json({
       message: 'Estado de consulta actualizado.',
       data: consulta,
     });
   } catch (error) {
-    if (error.statusCode) {
-      return res.status(error.statusCode).json({ mensaje: error.message });
-    }
-    next(error);
+    responderError(res, next, error);
   }
 };
 
@@ -104,9 +110,6 @@ export const anularConsulta = async (req, res, next) => {
       message: 'Registro anulado de la bitácora.',
     });
   } catch (error) {
-    if (error.statusCode) {
-      return res.status(error.statusCode).json({ mensaje: error.message });
-    }
-    next(error);
+    responderError(res, next, error);
   }
 };

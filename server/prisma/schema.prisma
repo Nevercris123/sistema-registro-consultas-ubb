@@ -7,80 +7,461 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum RolUsuario {
-  COORDINADOR
-  PROFESOR
-}
+// =====================================================================
+// Enums (dominios cerrados de atributos)
+// =====================================================================
 
-enum Carrera {
-  ICInf
-  IECI
-}
-
-enum TipoPractica {
-  PRACTICA_1
-  PRACTICA_2
-}
-
+// consulta.medio_atencion (la tabla medio_atencion quedó fuera del alcance)
 enum MedioAtencion {
   PRESENCIAL
-  VIDEOCONFERENCIA
+  VIDEOLLAMADA
   CORREO
   OTRO
 }
 
+// inscripcion_practica.estado
+enum EstadoInscripcion {
+  EN_CURSO
+  APROBADA
+  REPROBADA
+  RETIRADA
+}
+
+// reunion.tipo
+enum TipoReunion {
+  INDIVIDUAL
+  GRUPAL
+}
+
+// acuerdo.responsable
+enum ResponsableAcuerdo {
+  ESTUDIANTE
+  PROFESOR
+  COORDINADOR
+}
+
+// acuerdo.estado
+enum EstadoAcuerdo {
+  PENDIENTE
+  CUMPLIDO
+  VENCIDO
+}
+
+// consulta.estado
 enum EstadoConsulta {
   PENDIENTE
   RESUELTA
 }
 
+// =====================================================================
+// 1. rol
+// =====================================================================
+model Rol {
+  id_rol      Int     @id @default(autoincrement())
+  nombre      String  @unique
+  descripcion String?
+
+  usuarios Usuario[]
+
+  @@map("rol")
+}
+
+// =====================================================================
+// 2. usuario (coordinadores y profesores)
+// =====================================================================
 model Usuario {
-  id        Int        @id @default(autoincrement())
-  rut       String     @unique
-  nombre    String
-  email     String     @unique
-  password  String
-  rol       RolUsuario @default(PROFESOR)
-  activo    Boolean    @default(true)
-  creadoEn  DateTime   @default(now())
+  id_usuario           Int      @id @default(autoincrement())
+  rut                  String   @unique
+  nombres              String
+  apellido_paterno     String
+  apellido_materno     String?
+  correo_institucional String   @unique
+  telefono             String?
+  password_hash        String
+  activo               Boolean  @default(true)
+  fecha_creacion       DateTime @default(now())
 
-  consultasAtendidas Consulta[]
+  id_rol Int
+  rol    Rol @relation(fields: [id_rol], references: [id_rol])
+
+  secciones_asignadas    AsignadoA[]
+  inscripciones_guiadas  Guia[]
+  consultas_atendidas    Consulta[]
+  reuniones_registradas  Reunion[]
+  reuniones_asistidas    Asiste[]
+  observaciones_emitidas Observacion[]
+
+  @@index([id_rol])
+  @@map("usuario")
 }
 
+// =====================================================================
+// 3. carrera
+// =====================================================================
+model Carrera {
+  id_carrera Int    @id @default(autoincrement())
+  codigo     String @unique // ICInf / IECI
+  nombre     String
+
+  estudiantes Estudiante[]
+  secciones   SeccionPractica[]
+
+  @@map("carrera")
+}
+
+// =====================================================================
+// 4. sede
+// =====================================================================
+model Sede {
+  id_sede Int    @id @default(autoincrement())
+  nombre  String @unique // Concepción / Chillán
+
+  estudiantes Estudiante[]
+
+  @@map("sede")
+}
+
+// =====================================================================
+// 5. estudiante
+// =====================================================================
 model Estudiante {
-  id           Int          @id @default(autoincrement())
-  rut          String       @unique
-  nombres      String
-  apellidos    String
-  email        String       @unique // @alumnos.ubiobio.cl
-  telefono     String?
-  carrera      Carrera
-  practica     TipoPractica
-  semestre     String       // ej: "2026-2"
-  creadoEn     DateTime     @default(now())
+  id_estudiante        Int     @id @default(autoincrement())
+  rut                  String  @unique // XX.XXX.XXX-X, validado con módulo 11
+  nombres              String
+  apellido_paterno     String
+  apellido_materno     String?
+  correo_institucional String  @unique // @alumnos.ubiobio.cl
+  telefono             String?
+  codigo_plan          String
+  anio_ingreso         Int // cohorte
 
-  consultas    Consulta[]
+  id_carrera Int
+  carrera    Carrera @relation(fields: [id_carrera], references: [id_carrera])
+
+  id_sede Int
+  sede    Sede @relation(fields: [id_sede], references: [id_sede])
+
+  inscripciones InscripcionPractica[]
+
+  @@index([id_carrera])
+  @@index([id_sede])
+  @@map("estudiante")
 }
 
+// =====================================================================
+// 6. periodo_academico
+// =====================================================================
+model PeriodoAcademico {
+  id_periodo   Int      @id @default(autoincrement())
+  codigo       String   @unique // ej. 2026-1
+  anio         Int
+  semestre     Int
+  fecha_inicio DateTime @db.Date
+  fecha_fin    DateTime @db.Date
+  es_activo    Boolean  @default(false)
+
+  secciones SeccionPractica[]
+
+  @@map("periodo_academico")
+}
+
+// =====================================================================
+// 7. asignatura_practica
+// =====================================================================
+model AsignaturaPractica {
+  id_asignatura   Int    @id @default(autoincrement())
+  codigo          String @unique
+  nombre          String
+  numero_practica Int // 1 / 2
+
+  secciones SeccionPractica[]
+
+  @@map("asignatura_practica")
+}
+
+// =====================================================================
+// 8. seccion_practica
+// =====================================================================
+model SeccionPractica {
+  id_seccion     Int @id @default(autoincrement())
+  numero_seccion Int
+
+  id_carrera Int
+  carrera    Carrera @relation(fields: [id_carrera], references: [id_carrera])
+
+  id_asignatura Int
+  asignatura    AsignaturaPractica @relation(fields: [id_asignatura], references: [id_asignatura])
+
+  id_periodo Int
+  periodo    PeriodoAcademico @relation(fields: [id_periodo], references: [id_periodo])
+
+  profesores    AsignadoA[]
+  inscripciones InscripcionPractica[]
+
+  @@unique([id_carrera, id_asignatura, id_periodo, numero_seccion])
+  @@index([id_asignatura])
+  @@index([id_periodo])
+  @@map("seccion_practica")
+}
+
+// =====================================================================
+// 9. empresa
+// =====================================================================
+model Empresa {
+  id_empresa   Int     @id @default(autoincrement())
+  rut_empresa  String  @unique
+  razon_social String
+  direccion    String?
+  telefono     String?
+
+  supervisores  SupervisorExterno[]
+  inscripciones InscripcionPractica[]
+
+  @@map("empresa")
+}
+
+// =====================================================================
+// 10. supervisor_externo
+// =====================================================================
+model SupervisorExterno {
+  id_supervisor   Int     @id @default(autoincrement())
+  nombre_completo String
+  cargo           String?
+  correo          String
+  telefono        String?
+
+  id_empresa Int
+  empresa    Empresa @relation(fields: [id_empresa], references: [id_empresa])
+
+  inscripciones InscripcionPractica[]
+  reuniones     Concurre[]
+
+  @@index([id_empresa])
+  @@map("supervisor_externo")
+}
+
+// =====================================================================
+// 11. inscripcion_practica
+// =====================================================================
+model InscripcionPractica {
+  id_inscripcion       Int               @id @default(autoincrement())
+  fecha_inscripcion    DateTime          @default(now())
+  nombre_proyecto      String?
+  descripcion_proyecto String?
+  estado               EstadoInscripcion @default(EN_CURSO)
+
+  id_estudiante Int
+  estudiante    Estudiante @relation(fields: [id_estudiante], references: [id_estudiante])
+
+  id_seccion Int
+  seccion    SeccionPractica @relation(fields: [id_seccion], references: [id_seccion])
+
+  id_empresa Int?
+  empresa    Empresa? @relation(fields: [id_empresa], references: [id_empresa])
+
+  id_supervisor Int?
+  supervisor    SupervisorExterno? @relation(fields: [id_supervisor], references: [id_supervisor])
+
+  guias         Guia[]
+  consultas     Consulta[]
+  reuniones     Participa[]
+  observaciones Observacion[]
+
+  @@unique([id_estudiante, id_seccion])
+  @@index([id_seccion])
+  @@index([id_empresa])
+  @@index([id_supervisor])
+  @@map("inscripcion_practica")
+}
+
+// =====================================================================
+// 12. categoria_consulta
+// =====================================================================
+model CategoriaConsulta {
+  id_categoria Int     @id @default(autoincrement())
+  nombre       String  @unique
+  descripcion  String?
+
+  consultas Consulta[]
+
+  @@map("categoria_consulta")
+}
+
+// =====================================================================
+// 13. consulta
+// =====================================================================
 model Consulta {
-  id             Int            @id @default(autoincrement())
-  fecha          DateTime       @default(now())
-  actualizadoEn  DateTime       @default(now()) @updatedAt
-  medio          MedioAtencion  @default(PRESENCIAL)
-  motivo         String
+  id_consulta    Int            @id @default(autoincrement())
+  fecha_hora     DateTime       @default(now())
+  medio_atencion MedioAtencion  @default(PRESENCIAL)
   descripcion    String
   respuesta      String?
-  acuerdos       String?
-  estado         EstadoConsulta @default(RESUELTA)
+  estado         EstadoConsulta @default(PENDIENTE)
   anulada        Boolean        @default(false)
 
-  estudianteId   Int
-  estudiante     Estudiante     @relation(fields: [estudianteId], references: [id])
+  id_inscripcion Int
+  inscripcion    InscripcionPractica @relation(fields: [id_inscripcion], references: [id_inscripcion])
 
-  atendidoPorId  Int
-  atendidoPor    Usuario        @relation(fields: [atendidoPorId], references: [id])
+  id_usuario Int
+  usuario    Usuario @relation(fields: [id_usuario], references: [id_usuario])
 
-  @@index([fecha])
+  id_categoria Int
+  categoria    CategoriaConsulta @relation(fields: [id_categoria], references: [id_categoria])
+
+  @@index([fecha_hora])
+  @@index([id_inscripcion])
+  @@index([id_usuario])
+  @@index([id_categoria])
   @@index([estado])
-  @@index([estudianteId])
+  @@index([anulada])
+  @@map("consulta")
+}
+
+// =====================================================================
+// 14. reunion
+// =====================================================================
+model Reunion {
+  id_reunion       Int         @id @default(autoincrement())
+  fecha_hora       DateTime
+  duracion_minutos Int?
+  tipo             TipoReunion
+  minuta           String?
+
+  // Usuario que registra la reunión
+  id_usuario Int
+  usuario    Usuario @relation(fields: [id_usuario], references: [id_usuario])
+
+  acuerdos      Acuerdo[]
+  inscripciones Participa[]
+  asistentes    Asiste[]
+  supervisores  Concurre[]
+
+  @@index([id_usuario])
+  @@index([fecha_hora])
+  @@map("reunion")
+}
+
+// =====================================================================
+// 15. acuerdo
+// =====================================================================
+model Acuerdo {
+  id_acuerdo         Int                @id @default(autoincrement())
+  descripcion        String
+  responsable        ResponsableAcuerdo
+  fecha_limite       DateTime           @db.Date
+  estado             EstadoAcuerdo      @default(PENDIENTE)
+  fecha_cumplimiento DateTime?          @db.Date
+
+  id_reunion Int
+  reunion    Reunion @relation(fields: [id_reunion], references: [id_reunion], onDelete: Cascade)
+
+  @@index([id_reunion])
+  @@index([estado])
+  @@map("acuerdo")
+}
+
+// =====================================================================
+// 16. tipo_observacion
+// =====================================================================
+model TipoObservacion {
+  id_tipo_observacion Int     @id @default(autoincrement())
+  nombre              String  @unique
+  descripcion         String?
+
+  observaciones Observacion[]
+
+  @@map("tipo_observacion")
+}
+
+// =====================================================================
+// 17. observacion
+// =====================================================================
+model Observacion {
+  id_observacion Int      @id @default(autoincrement())
+  fecha_hora     DateTime @default(now())
+  contenido      String
+
+  id_inscripcion Int
+  inscripcion    InscripcionPractica @relation(fields: [id_inscripcion], references: [id_inscripcion])
+
+  id_usuario Int
+  usuario    Usuario @relation(fields: [id_usuario], references: [id_usuario])
+
+  id_tipo_observacion Int
+  tipo_observacion    TipoObservacion @relation(fields: [id_tipo_observacion], references: [id_tipo_observacion])
+
+  @@index([id_inscripcion])
+  @@index([id_usuario])
+  @@index([id_tipo_observacion])
+  @@map("observacion")
+}
+
+// =====================================================================
+// Tablas intermedias (relaciones N:M)
+// =====================================================================
+
+// 18. asignado_a: profesor asignado a una sección por el coordinador
+model AsignadoA {
+  id_usuario       Int
+  id_seccion       Int
+  fecha_asignacion DateTime @default(now()) @db.Date
+
+  usuario Usuario         @relation(fields: [id_usuario], references: [id_usuario], onDelete: Cascade)
+  seccion SeccionPractica @relation(fields: [id_seccion], references: [id_seccion], onDelete: Cascade)
+
+  @@id([id_usuario, id_seccion])
+  @@index([id_seccion])
+  @@map("asignado_a")
+}
+
+// 19. guia: profesor(es) guía de una inscripción
+model Guia {
+  id_usuario     Int
+  id_inscripcion Int
+
+  usuario     Usuario             @relation(fields: [id_usuario], references: [id_usuario], onDelete: Cascade)
+  inscripcion InscripcionPractica @relation(fields: [id_inscripcion], references: [id_inscripcion], onDelete: Cascade)
+
+  @@id([id_usuario, id_inscripcion])
+  @@index([id_inscripcion])
+  @@map("guia")
+}
+
+// 20. participa: inscripciones (estudiantes) que participan en una reunión
+model Participa {
+  id_inscripcion Int
+  id_reunion     Int
+
+  inscripcion InscripcionPractica @relation(fields: [id_inscripcion], references: [id_inscripcion], onDelete: Cascade)
+  reunion     Reunion             @relation(fields: [id_reunion], references: [id_reunion], onDelete: Cascade)
+
+  @@id([id_inscripcion, id_reunion])
+  @@index([id_reunion])
+  @@map("participa")
+}
+
+// 21. asiste: usuarios (profesores/coordinador) que asisten a una reunión
+model Asiste {
+  id_usuario Int
+  id_reunion Int
+
+  usuario Usuario @relation(fields: [id_usuario], references: [id_usuario], onDelete: Cascade)
+  reunion Reunion @relation(fields: [id_reunion], references: [id_reunion], onDelete: Cascade)
+
+  @@id([id_usuario, id_reunion])
+  @@index([id_reunion])
+  @@map("asiste")
+}
+
+// 22. concurre: supervisores externos que concurren a una reunión
+model Concurre {
+  id_supervisor Int
+  id_reunion    Int
+
+  supervisor SupervisorExterno @relation(fields: [id_supervisor], references: [id_supervisor], onDelete: Cascade)
+  reunion    Reunion           @relation(fields: [id_reunion], references: [id_reunion], onDelete: Cascade)
+
+  @@id([id_supervisor, id_reunion])
+  @@index([id_reunion])
+  @@map("concurre")
 }

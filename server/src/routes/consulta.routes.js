@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
-  listarEstudiantes,
+  obtenerCatalogos,
+  listarInscripciones,
   registrarEstudiante,
   listarConsultas,
   registrarConsulta,
@@ -18,14 +19,20 @@ import { autenticar, permitirRoles } from '../middlewares/auth.middleware.js';
 const router = Router();
 
 router.use(autenticar);
+router.use(permitirRoles('COORDINADOR', 'PROFESOR'));
 
-router.get('/estudiantes', permitirRoles('COORDINADOR', 'PROFESOR'), listarEstudiantes);
-router.post('/estudiantes', permitirRoles('COORDINADOR', 'PROFESOR'), crearEstudianteMiddleware, registrarEstudiante);
+// Catálogos: categorías, carreras, sedes, secciones del periodo activo y medios de atención
+router.get('/catalogos', obtenerCatalogos);
 
-router.get('/', permitirRoles('COORDINADOR', 'PROFESOR'), listarConsultas);
-router.post('/', permitirRoles('COORDINADOR', 'PROFESOR'), crearConsultaMiddleware, registrarConsulta);
-router.put('/:id', permitirRoles('COORDINADOR', 'PROFESOR'), actualizarConsultaMiddleware, actualizarConsulta);
-router.patch('/:id/estado', permitirRoles('COORDINADOR', 'PROFESOR'), cambiarEstadoConsulta);
-router.delete('/:id', permitirRoles('COORDINADOR', 'PROFESOR'), anularConsulta);
+// Inscripciones de práctica (estudiante + sección) a las que se asocian las consultas
+router.get('/inscripciones', listarInscripciones);
+// Crea el estudiante y su inscripción en una sección
+router.post('/estudiantes', crearEstudianteMiddleware, registrarEstudiante);
+
+router.get('/', listarConsultas);
+router.post('/', crearConsultaMiddleware, registrarConsulta);
+router.put('/:id', actualizarConsultaMiddleware, actualizarConsulta);
+router.patch('/:id/estado', cambiarEstadoConsulta);
+router.delete('/:id', anularConsulta);
 
 export default router;

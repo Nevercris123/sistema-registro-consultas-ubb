@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getUsuarioActual, logout } from '../services/auth.service.js';
 import {
-  obtenerEstudiantes,
+  obtenerCatalogos,
+  obtenerInscripciones,
   crearEstudiante,
   obtenerConsultas,
   registrarConsulta,
@@ -16,20 +17,79 @@ import '../styles/AppUbb.css';
 
 const TIENE_LETRAS_REGEX = /[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ]/;
 const ITEMS_POR_PAGINA = 10;
+const ANIO_ACTUAL = new Date().getFullYear();
 
-const MOTIVOS_OPCIONES = [
-  'Validación de proyecto',
-  'Problema técnico',
-  'Problema con empresa o supervisor',
-  'Plazos o informes',
-  'Administrativo',
-];
+const MEDIOS_ATENCION = {
+  PRESENCIAL: 'Presencial',
+  VIDEOLLAMADA: 'Videollamada (Zoom/Meet)',
+  CORREO: 'Correo electrónico',
+  OTRO: 'Otro',
+};
+
+// ---------- Helpers de presentación ----------
+const apellidosDe = (p) => [p?.apellido_paterno, p?.apellido_materno].filter(Boolean).join(' ');
+const nombreCompleto = (p) => [p?.nombres, apellidosDe(p)].filter(Boolean).join(' ');
+const numeroPractica = (insc) => insc?.seccion?.asignatura?.numero_practica;
+const etiquetaPractica = (insc) => {
+  const n = numeroPractica(insc);
+  return n ? `Práctica ${n}` : '';
+};
+const etiquetaInscripcion = (insc) => {
+  const est = insc?.estudiante;
+  if (!est) return '';
+  return `${est.rut} - ${apellidosDe(est)}, ${est.nombres} (${est.carrera?.codigo} - P${numeroPractica(
+    insc
+  )} ${insc.seccion?.periodo?.codigo ?? ''})`;
+};
+const ESTADOS_CONSULTA = {
+  PENDIENTE: 'Pendiente',
+  RESUELTA: 'Resuelta',
+};
+
+const primeraSeccionDe = (secciones, idCarrera) => {
+  const s = secciones.find((sec) => String(sec.id_carrera) === String(idCarrera));
+  return s ? String(s.id_seccion) : '';
+};
+
+const consultaVacia = (categorias = []) => ({
+  id_inscripcion: '',
+  medio_atencion: 'PRESENCIAL',
+  id_categoria: categorias[0] ? String(categorias[0].id_categoria) : '',
+  descripcion: '',
+  respuesta: '',
+  estado: 'PENDIENTE',
+});
+
+const estudianteVacio = ({ carreras = [], sedes = [], secciones = [] } = {}) => {
+  const idCarrera = carreras[0] ? String(carreras[0].id_carrera) : '';
+  return {
+    rut: '',
+    nombres: '',
+    apellido_paterno: '',
+    apellido_materno: '',
+    correo_institucional: '',
+    telefono: '',
+    codigo_plan: '',
+    anio_ingreso: '',
+    id_carrera: idCarrera,
+    id_sede: sedes[0] ? String(sedes[0].id_sede) : '',
+    id_seccion: primeraSeccionDe(secciones, idCarrera),
+  };
+};
+
+const soloLetras = (valor) => valor.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'.-]/g, '');
 
 export default function RegistrarConsulta() {
   const navigate = useNavigate();
   const usuario = getUsuarioActual();
 
-  const [estudiantes, setEstudiantes] = useState([]);
+  const [catalogos, setCatalogos] = useState({
+    categorias: [],
+    carreras: [],
+    sedes: [],
+    secciones: [],
+  });
+  const [inscripciones, setInscripciones] = useState([]);
   const [consultas, setConsultas] = useState([]);
   const [mensaje, setMensaje] = useState(null);
   const [cargando, setCargando] = useState(false);
@@ -46,49 +106,50 @@ export default function RegistrarConsulta() {
   const [filtroTexto, setFiltroTexto] = useState('');
   const [filtroCarrera, setFiltroCarrera] = useState('TODAS');
   const [filtroPractica, setFiltroPractica] = useState('TODAS');
-  const [filtroMotivo, setFiltroMotivo] = useState('TODOS');
+  const [filtroCategoria, setFiltroCategoria] = useState('TODOS');
   const [filtroEstado, setFiltroEstado] = useState('TODOS');
   const [filtroAtendidoPor, setFiltroAtendidoPor] = useState('TODOS');
   const [paginaActual, setPaginaActual] = useState(1);
 
-  // Buscador filtrable de Estudiante dentro del Modal
-  const [busquedaEstudiante, setBusquedaEstudiante] = useState('');
-  const [mostrarListaEstudiantes, setMostrarListaEstudiantes] = useState(false);
+  // Buscador filtrable de inscripción (estudiante + práctica) dentro del Modal
+  const [busquedaInscripcion, setBusquedaInscripcion] = useState('');
+  const [mostrarListaInscripciones, setMostrarListaInscripciones] = useState(false);
 
-  const [formConsulta, setFormConsulta] = useState({
-    estudianteId: '',
-    medio: 'PRESENCIAL',
-    motivo: 'Validación de proyecto',
-    descripcion: '',
-    respuesta: '',
-    acuerdos: '',
-    estado: 'RESUELTA',
-  });
-
-  const [formEstudiante, setFormEstudiante] = useState({
-    rut: '',
-    nombres: '',
-    apellidos: '',
-    email: '',
-    telefono: '',
-    carrera: 'ICInf',
-    practica: 'PRACTICA_2',
-    semestre: '2026-2',
-  });
+  const [formConsulta, setFormConsulta] = useState(consultaVacia());
+  const [formEstudiante, setFormEstudiante] = useState(estudianteVacio());
 
   useEffect(() => {
+    cargarCatalogos();
     cargarDatos();
   }, []);
 
+  const cargarCatalogos = async () => {
+    try {
+      const res = await obtenerCatalogos();
+      const datos = res?.data || {};
+      const nuevos = {
+        categorias: datos.categorias || [],
+        carreras: datos.carreras || [],
+        sedes: datos.sedes || [],
+        secciones: datos.secciones || [],
+      };
+      setCatalogos(nuevos);
+      setFormConsulta(consultaVacia(nuevos.categorias));
+      setFormEstudiante(estudianteVacio(nuevos));
+    } catch (error) {
+      setMensaje({
+        tipo: 'error',
+        texto: error.message || 'Error al cargar los catálogos del sistema.',
+      });
+    }
+  };
+
   const cargarDatos = async () => {
     try {
-      const [resEst, resCons] = await Promise.all([
-        obtenerEstudiantes(),
-        obtenerConsultas(),
-      ]);
-      const listaEst = resEst?.data || resEst || [];
-      const listaCons = resCons?.data || resCons || [];
-      setEstudiantes(Array.isArray(listaEst) ? listaEst : []);
+      const [resInsc, resCons] = await Promise.all([obtenerInscripciones(), obtenerConsultas()]);
+      const listaInsc = resInsc?.data || [];
+      const listaCons = resCons?.data || [];
+      setInscripciones(Array.isArray(listaInsc) ? listaInsc : []);
       setConsultas(Array.isArray(listaCons) ? listaCons : []);
     } catch (error) {
       setMensaje({
@@ -101,8 +162,8 @@ export default function RegistrarConsulta() {
   const listaProfesionales = useMemo(() => {
     const mapa = new Map();
     consultas.forEach((c) => {
-      if (c.atendidoPor?.id) {
-        mapa.set(c.atendidoPor.id, c.atendidoPor.nombre);
+      if (c.usuario?.id_usuario) {
+        mapa.set(c.usuario.id_usuario, nombreCompleto(c.usuario));
       }
     });
     return Array.from(mapa.entries()).map(([id, nombre]) => ({ id, nombre }));
@@ -113,87 +174,80 @@ export default function RegistrarConsulta() {
     const qRutLimpio = q.replace(/[.-]/g, '');
 
     return consultas.filter((c) => {
-      if (filtroCarrera !== 'TODAS' && c.estudiante?.carrera !== filtroCarrera) return false;
-      if (filtroPractica !== 'TODAS' && c.estudiante?.practica !== filtroPractica) return false;
-      if (filtroMotivo !== 'TODOS' && c.motivo !== filtroMotivo) return false;
+      const est = c.inscripcion?.estudiante;
+      if (filtroCarrera !== 'TODAS' && est?.carrera?.codigo !== filtroCarrera) return false;
+      if (filtroPractica !== 'TODAS' && String(numeroPractica(c.inscripcion)) !== filtroPractica) {
+        return false;
+      }
+      if (filtroCategoria !== 'TODOS' && String(c.id_categoria) !== filtroCategoria) return false;
       if (filtroEstado !== 'TODOS' && c.estado !== filtroEstado) return false;
-      if (
-        filtroAtendidoPor !== 'TODOS' &&
-        String(c.atendidoPor?.id) !== String(filtroAtendidoPor)
-      ) {
+      if (filtroAtendidoPor !== 'TODOS' && String(c.usuario?.id_usuario) !== String(filtroAtendidoPor)) {
         return false;
       }
 
       if (q) {
-        const nombreCompleto = `${c.estudiante?.nombres || ''} ${c.estudiante?.apellidos || ''}`.toLowerCase();
-        const rutNorm = (c.estudiante?.rut || '').toLowerCase().replace(/[.-]/g, '');
-        const detalle = `${c.motivo} ${c.descripcion} ${c.respuesta || ''} ${c.acuerdos || ''}`.toLowerCase();
+        const nombre = nombreCompleto(est).toLowerCase();
+        const rutNorm = (est?.rut || '').toLowerCase().replace(/[.-]/g, '');
+        const detalle = `${c.categoria?.nombre || ''} ${c.descripcion} ${c.respuesta || ''}`.toLowerCase();
 
         const coincide =
-          nombreCompleto.includes(q) ||
-          (qRutLimpio && rutNorm.includes(qRutLimpio)) ||
-          detalle.includes(q);
+          nombre.includes(q) || (qRutLimpio && rutNorm.includes(qRutLimpio)) || detalle.includes(q);
         if (!coincide) return false;
       }
 
       return true;
     });
-  }, [
-    consultas,
-    filtroTexto,
-    filtroCarrera,
-    filtroPractica,
-    filtroMotivo,
-    filtroEstado,
-    filtroAtendidoPor,
-  ]);
+  }, [consultas, filtroTexto, filtroCarrera, filtroPractica, filtroCategoria, filtroEstado, filtroAtendidoPor]);
 
   useEffect(() => {
     setPaginaActual(1);
-  }, [filtroTexto, filtroCarrera, filtroPractica, filtroMotivo, filtroEstado, filtroAtendidoPor]);
+  }, [filtroTexto, filtroCarrera, filtroPractica, filtroCategoria, filtroEstado, filtroAtendidoPor]);
 
   const kpis = useMemo(() => {
     const total = consultas.length;
     const pendientes = consultas.filter((c) => c.estado === 'PENDIENTE').length;
     const resueltas = consultas.filter((c) => c.estado === 'RESUELTA').length;
 
-    const conteoMotivos = {};
+    const conteoCategorias = {};
     consultas.forEach((c) => {
-      conteoMotivos[c.motivo] = (conteoMotivos[c.motivo] || 0) + 1;
+      const nombre = c.categoria?.nombre || 'Sin categoría';
+      conteoCategorias[nombre] = (conteoCategorias[nombre] || 0) + 1;
     });
-    const motivoTop = Object.entries(conteoMotivos).sort((a, b) => b[1] - a[1])[0];
+    const categoriaTop = Object.entries(conteoCategorias).sort((a, b) => b[1] - a[1])[0];
 
     return {
       total,
       pendientes,
       resueltas,
-      motivoTop: motivoTop ? `${motivoTop[0]} (${motivoTop[1]})` : 'Sin datos',
+      categoriaTop: categoriaTop ? `${categoriaTop[0]} (${categoriaTop[1]})` : 'Sin datos',
     };
   }, [consultas]);
 
   const expedientesAgrupados = useMemo(() => {
     const mapa = new Map();
     consultasFiltradas.forEach((c) => {
-      const est = c.estudiante;
+      const est = c.inscripcion?.estudiante;
       if (!est) return;
-      if (!mapa.has(est.id)) {
-        mapa.set(est.id, {
+      if (!mapa.has(est.id_estudiante)) {
+        mapa.set(est.id_estudiante, {
           estudiante: est,
           consultas: [],
+          practicas: new Set(),
           pendientes: 0,
-          ultimaFecha: c.fecha,
+          ultimaFecha: c.fecha_hora,
         });
       }
-      const grupo = mapa.get(est.id);
+      const grupo = mapa.get(est.id_estudiante);
       grupo.consultas.push(c);
+      grupo.practicas.add(etiquetaPractica(c.inscripcion));
       if (c.estado === 'PENDIENTE') grupo.pendientes += 1;
-      if (new Date(c.fecha) > new Date(grupo.ultimaFecha)) {
-        grupo.ultimaFecha = c.fecha;
+      if (new Date(c.fecha_hora) > new Date(grupo.ultimaFecha)) {
+        grupo.ultimaFecha = c.fecha_hora;
       }
     });
-    return Array.from(mapa.values()).sort(
-      (a, b) => new Date(b.ultimaFecha) - new Date(a.ultimaFecha)
-    );
+    return Array.from(mapa.values())
+      .map((g) => ({ ...g, practicas: Array.from(g.practicas).filter(Boolean).join(', ') }))
+      .sort((a, b) => new Date(b.ultimaFecha) - new Date(a.ultimaFecha));
   }, [consultasFiltradas]);
 
   const totalPaginas = Math.max(1, Math.ceil(consultasFiltradas.length / ITEMS_POR_PAGINA));
@@ -205,7 +259,7 @@ export default function RegistrarConsulta() {
   const cantidadFiltrosActivos = [
     filtroCarrera !== 'TODAS',
     filtroPractica !== 'TODAS',
-    filtroMotivo !== 'TODOS',
+    filtroCategoria !== 'TODOS',
     filtroEstado !== 'TODOS',
     filtroAtendidoPor !== 'TODOS',
   ].filter(Boolean).length;
@@ -216,40 +270,29 @@ export default function RegistrarConsulta() {
     setFiltroTexto('');
     setFiltroCarrera('TODAS');
     setFiltroPractica('TODAS');
-    setFiltroMotivo('TODOS');
+    setFiltroCategoria('TODOS');
     setFiltroEstado('TODOS');
     setFiltroAtendidoPor('TODOS');
   };
 
-  const handleSeleccionarEstudiante = (est) => {
-    if (!est) {
-      setFormConsulta((prev) => ({ ...prev, estudianteId: '' }));
-      setBusquedaEstudiante('');
-      setMostrarListaEstudiantes(false);
+  const handleSeleccionarInscripcion = (insc) => {
+    if (!insc) {
+      setFormConsulta((prev) => ({ ...prev, id_inscripcion: '' }));
+      setBusquedaInscripcion('');
+      setMostrarListaInscripciones(false);
       return;
     }
 
-    const etiqueta = `${est.rut} - ${est.apellidos}, ${est.nombres} (${est.carrera} - ${
-      est.practica === 'PRACTICA_1' ? 'P1' : 'P2'
-    })`;
-    setFormConsulta((prev) => ({ ...prev, estudianteId: String(est.id) }));
-    setBusquedaEstudiante(etiqueta);
-    setMostrarListaEstudiantes(false);
+    setFormConsulta((prev) => ({ ...prev, id_inscripcion: String(insc.id_inscripcion) }));
+    setBusquedaInscripcion(etiquetaInscripcion(insc));
+    setMostrarListaInscripciones(false);
   };
 
   const abrirModalNuevaConsulta = () => {
     setMensaje(null);
     setConsultaEditando(null);
-    setFormConsulta({
-      estudianteId: '',
-      medio: 'PRESENCIAL',
-      motivo: 'Validación de proyecto',
-      descripcion: '',
-      respuesta: '',
-      acuerdos: '',
-      estado: 'RESUELTA',
-    });
-    setBusquedaEstudiante('');
+    setFormConsulta(consultaVacia(catalogos.categorias));
+    setBusquedaInscripcion('');
     setModalConsultaAbierto(true);
   };
 
@@ -257,30 +300,24 @@ export default function RegistrarConsulta() {
     setMensaje(null);
     setConsultaEditando(c);
     setFormConsulta({
-      estudianteId: String(c.estudianteId),
-      medio: c.medio,
-      motivo: c.motivo,
+      id_inscripcion: String(c.id_inscripcion),
+      medio_atencion: c.medio_atencion,
+      id_categoria: String(c.id_categoria),
       descripcion: c.descripcion,
       respuesta: c.respuesta || '',
-      acuerdos: c.acuerdos || '',
       estado: c.estado,
     });
-    setBusquedaEstudiante(
-      `${c.estudiante?.rut} - ${c.estudiante?.apellidos}, ${c.estudiante?.nombres}`
-    );
+    setBusquedaInscripcion(etiquetaInscripcion(c.inscripcion));
     setModalConsultaAbierto(true);
   };
 
   const handleToggleEstado = async (c) => {
     const nuevoEstado = c.estado === 'PENDIENTE' ? 'RESUELTA' : 'PENDIENTE';
     try {
-      await cambiarEstadoConsulta(c.id, nuevoEstado);
+      await cambiarEstadoConsulta(c.id_consulta, nuevoEstado);
       setMensaje({
         tipo: 'exito',
-        texto:
-          nuevoEstado === 'RESUELTA'
-            ? 'Acuerdo marcado como resuelto.'
-            : 'Consulta reabierta como pendiente.',
+        texto: nuevoEstado === 'RESUELTA' ? 'Consulta marcada como resuelta.' : 'Consulta reabierta como pendiente.',
       });
       cargarDatos();
     } catch (error) {
@@ -293,12 +330,14 @@ export default function RegistrarConsulta() {
 
   const handleAnularConsulta = async (c) => {
     const confirmar = window.confirm(
-      `¿Seguro que deseas anular esta consulta de ${c.estudiante?.nombres} ${c.estudiante?.apellidos}? El registro quedará oculto de la bitácora manteniendo auditoría.`
+      `¿Seguro que deseas anular esta consulta de ${nombreCompleto(
+        c.inscripcion?.estudiante
+      )}? El registro quedará oculto de la bitácora manteniendo auditoría.`
     );
     if (!confirmar) return;
 
     try {
-      await anularConsulta(c.id);
+      await anularConsulta(c.id_consulta);
       setMensaje({
         tipo: 'exito',
         texto: 'Registro anulado correctamente.',
@@ -316,11 +355,16 @@ export default function RegistrarConsulta() {
     e.preventDefault();
     setMensaje(null);
 
-    if (!consultaEditando && !formConsulta.estudianteId) {
+    if (!consultaEditando && !formConsulta.id_inscripcion) {
       setMensaje({
         tipo: 'error',
         texto: 'Debes seleccionar un estudiante válido de la lista desplegable.',
       });
+      return;
+    }
+
+    if (!formConsulta.id_categoria) {
+      setMensaje({ tipo: 'error', texto: 'Debes seleccionar una categoría.' });
       return;
     }
 
@@ -332,37 +376,24 @@ export default function RegistrarConsulta() {
       return;
     }
 
-    const acuerdosTrim = formConsulta.acuerdos.trim();
-    const estadoFinal = consultaEditando
-      ? formConsulta.estado
-      : acuerdosTrim
-      ? 'PENDIENTE'
-      : 'RESUELTA';
+    const datos = {
+      id_categoria: Number(formConsulta.id_categoria),
+      medio_atencion: formConsulta.medio_atencion,
+      descripcion: formConsulta.descripcion.trim(),
+      respuesta: formConsulta.respuesta.trim(),
+      estado: formConsulta.estado,
+    };
 
     setCargando(true);
     try {
       if (consultaEditando) {
-        await actualizarConsulta(consultaEditando.id, {
-          medio: formConsulta.medio,
-          motivo: formConsulta.motivo,
-          descripcion: formConsulta.descripcion.trim(),
-          respuesta: formConsulta.respuesta.trim(),
-          acuerdos: acuerdosTrim,
-          estado: estadoFinal,
-        });
+        await actualizarConsulta(consultaEditando.id_consulta, datos);
         setMensaje({
           tipo: 'exito',
           texto: 'Consulta actualizada correctamente.',
         });
       } else {
-        await registrarConsulta({
-          ...formConsulta,
-          estudianteId: Number(formConsulta.estudianteId),
-          descripcion: formConsulta.descripcion.trim(),
-          respuesta: formConsulta.respuesta.trim(),
-          acuerdos: acuerdosTrim,
-          estado: estadoFinal,
-        });
+        await registrarConsulta({ ...datos, id_inscripcion: Number(formConsulta.id_inscripcion) });
         setMensaje({
           tipo: 'exito',
           texto: 'Consulta registrada correctamente en la bitácora.',
@@ -370,16 +401,8 @@ export default function RegistrarConsulta() {
       }
 
       setConsultaEditando(null);
-      setFormConsulta({
-        estudianteId: '',
-        medio: 'PRESENCIAL',
-        motivo: 'Validación de proyecto',
-        descripcion: '',
-        respuesta: '',
-        acuerdos: '',
-        estado: 'RESUELTA',
-      });
-      setBusquedaEstudiante('');
+      setFormConsulta(consultaVacia(catalogos.categorias));
+      setBusquedaInscripcion('');
       setModalConsultaAbierto(false);
       cargarDatos();
     } catch (error) {
@@ -404,32 +427,35 @@ export default function RegistrarConsulta() {
       return;
     }
 
+    if (!formEstudiante.id_seccion) {
+      setMensaje({
+        tipo: 'error',
+        texto: 'No hay una sección de práctica disponible para la carrera seleccionada en el periodo activo.',
+      });
+      return;
+    }
+
     setCargando(true);
     try {
       const res = await crearEstudiante({
         ...formEstudiante,
         rut: formatearRut(formEstudiante.rut),
+        anio_ingreso: Number(formEstudiante.anio_ingreso),
+        id_carrera: Number(formEstudiante.id_carrera),
+        id_sede: Number(formEstudiante.id_sede),
+        id_seccion: Number(formEstudiante.id_seccion),
       });
-      const creado = res?.data || res;
+      const inscripcionCreada = res?.data;
 
-      setFormEstudiante({
-        rut: '',
-        nombres: '',
-        apellidos: '',
-        email: '',
-        telefono: '',
-        carrera: 'ICInf',
-        practica: 'PRACTICA_2',
-        semestre: '2026-2',
-      });
+      setFormEstudiante(estudianteVacio(catalogos));
       setModalEstudianteAbierto(false);
       await cargarDatos();
-      if (creado?.id) {
-        handleSeleccionarEstudiante(creado);
+      if (inscripcionCreada?.id_inscripcion) {
+        handleSeleccionarInscripcion(inscripcionCreada);
       }
       setMensaje({
         tipo: 'exito',
-        texto: 'Estudiante UBB registrado correctamente.',
+        texto: 'Estudiante UBB registrado e inscrito correctamente.',
       });
     } catch (error) {
       setMensaje({
@@ -442,14 +468,14 @@ export default function RegistrarConsulta() {
   };
 
   const handleCrearEstudianteDesdeBusqueda = () => {
-    const texto = busquedaEstudiante.trim();
+    const texto = busquedaInscripcion.trim();
     const pareceRut = /^[0-9kK.-]+$/.test(texto);
     setFormEstudiante((prev) => ({
       ...prev,
       rut: pareceRut ? formatearRut(texto) : '',
-      nombres: !pareceRut ? texto : '',
+      nombres: !pareceRut ? soloLetras(texto) : '',
     }));
-    setMostrarListaEstudiantes(false);
+    setMostrarListaInscripciones(false);
     setModalEstudianteAbierto(true);
   };
 
@@ -458,15 +484,20 @@ export default function RegistrarConsulta() {
     navigate('/');
   };
 
-  const estudiantesFiltrados = estudiantes.filter((est) => {
-    if (formConsulta.estudianteId) return true;
-    const q = busquedaEstudiante.trim().toLowerCase();
+  const inscripcionesFiltradas = inscripciones.filter((insc) => {
+    if (formConsulta.id_inscripcion) return true;
+    const q = busquedaInscripcion.trim().toLowerCase();
     if (!q) return true;
+    const est = insc.estudiante;
     const qRut = q.replace(/[.-]/g, '');
     const estRut = est.rut.toLowerCase().replace(/[.-]/g, '');
-    const texto = `${est.nombres} ${est.apellidos} ${est.email} ${est.carrera}`.toLowerCase();
+    const texto = `${nombreCompleto(est)} ${est.correo_institucional} ${est.carrera?.codigo}`.toLowerCase();
     return texto.includes(q) || (qRut && estRut.includes(qRut));
   });
+
+  const seccionesDeCarrera = catalogos.secciones.filter(
+    (s) => String(s.id_carrera) === String(formEstudiante.id_carrera)
+  );
 
   return (
     <div className="layout-ubb">
@@ -501,9 +532,9 @@ export default function RegistrarConsulta() {
           <div
             onClick={() => setFiltroEstado(filtroEstado === 'PENDIENTE' ? 'TODOS' : 'PENDIENTE')}
             className={`kpi-card clickeable ${filtroEstado === 'PENDIENTE' ? 'activo-pendiente' : ''}`}
-            title="Haz clic para filtrar acuerdos pendientes"
+            title="Haz clic para filtrar consultas pendientes"
           >
-            <div className="kpi-titulo pendiente">ACUERDOS PENDIENTES</div>
+            <div className="kpi-titulo pendiente">CONSULTAS PENDIENTES</div>
             <div className="kpi-valor pendiente">{kpis.pendientes}</div>
           </div>
 
@@ -517,8 +548,8 @@ export default function RegistrarConsulta() {
           </div>
 
           <div className="kpi-card">
-            <div className="kpi-titulo">MOTIVO MÁS FRECUENTE</div>
-            <div className="kpi-valor-texto">{kpis.motivoTop}</div>
+            <div className="kpi-titulo">CATEGORÍA MÁS FRECUENTE</div>
+            <div className="kpi-valor-texto">{kpis.categoriaTop}</div>
           </div>
         </div>
 
@@ -547,11 +578,7 @@ export default function RegistrarConsulta() {
               >
                 + Nuevo Estudiante
               </button>
-              <button
-                type="button"
-                className="btn-primario-inline"
-                onClick={abrirModalNuevaConsulta}
-              >
+              <button type="button" className="btn-primario-inline" onClick={abrirModalNuevaConsulta}>
                 + Registrar Consulta
               </button>
             </div>
@@ -565,7 +592,7 @@ export default function RegistrarConsulta() {
                 className="input-busqueda-global"
                 value={filtroTexto}
                 onChange={(e) => setFiltroTexto(e.target.value)}
-                placeholder="Buscar por nombre, RUT, detalle o acuerdo..."
+                placeholder="Buscar por nombre, RUT, categoría, detalle o respuesta..."
               />
 
               <button
@@ -608,8 +635,11 @@ export default function RegistrarConsulta() {
                   onChange={(e) => setFiltroCarrera(e.target.value)}
                 >
                   <option value="TODAS">Carrera: Todas</option>
-                  <option value="ICInf">ICInf (Civil)</option>
-                  <option value="IECI">IECI (Ejecución)</option>
+                  {catalogos.carreras.map((c) => (
+                    <option key={c.id_carrera} value={c.codigo}>
+                      {c.codigo}
+                    </option>
+                  ))}
                 </select>
 
                 <select
@@ -618,19 +648,19 @@ export default function RegistrarConsulta() {
                   onChange={(e) => setFiltroPractica(e.target.value)}
                 >
                   <option value="TODAS">Práctica: Todas</option>
-                  <option value="PRACTICA_1">Práctica 1</option>
-                  <option value="PRACTICA_2">Práctica 2</option>
+                  <option value="1">Práctica 1</option>
+                  <option value="2">Práctica 2</option>
                 </select>
 
                 <select
                   className="select-filtro"
-                  value={filtroMotivo}
-                  onChange={(e) => setFiltroMotivo(e.target.value)}
+                  value={filtroCategoria}
+                  onChange={(e) => setFiltroCategoria(e.target.value)}
                 >
-                  <option value="TODOS">Motivo: Todos</option>
-                  {MOTIVOS_OPCIONES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
+                  <option value="TODOS">Categoría: Todas</option>
+                  {catalogos.categorias.map((cat) => (
+                    <option key={cat.id_categoria} value={String(cat.id_categoria)}>
+                      {cat.nombre}
                     </option>
                   ))}
                 </select>
@@ -641,7 +671,7 @@ export default function RegistrarConsulta() {
                   onChange={(e) => setFiltroEstado(e.target.value)}
                 >
                   <option value="TODOS">Estado: Todos</option>
-                  <option value="PENDIENTE">Pendiente (Con acuerdo)</option>
+                  <option value="PENDIENTE">Pendiente</option>
                   <option value="RESUELTA">Resuelta</option>
                 </select>
 
@@ -661,11 +691,7 @@ export default function RegistrarConsulta() {
                 )}
 
                 {hayFiltrosActivos && (
-                  <button
-                    type="button"
-                    className="btn-limpiar-filtros"
-                    onClick={limpiarFiltros}
-                  >
+                  <button type="button" className="btn-limpiar-filtros" onClick={limpiarFiltros}>
                     Limpiar filtros
                   </button>
                 )}
@@ -683,7 +709,7 @@ export default function RegistrarConsulta() {
                       <th>FECHA</th>
                       <th>ESTUDIANTE</th>
                       <th>PRÁCTICA</th>
-                      <th>MOTIVO Y DETALLE</th>
+                      <th>CATEGORÍA Y DETALLE</th>
                       <th>ESTADO</th>
                       <th>ATENDIDO POR</th>
                       <th>ACCIONES</th>
@@ -699,81 +725,75 @@ export default function RegistrarConsulta() {
                         </td>
                       </tr>
                     ) : (
-                      consultasPaginadas.map((c) => (
-                        <tr key={c.id}>
-                          <td>
-                            {new Date(c.fecha).toLocaleString('es-CL', {
-                              dateStyle: 'short',
-                              timeStyle: 'short',
-                            })}
-                          </td>
-                          <td>
-                            <strong>
-                              {c.estudiante?.nombres} {c.estudiante?.apellidos}
-                            </strong>
-                            <br />
-                            <small>{c.estudiante?.rut}</small>
-                          </td>
-                          <td>
-                            <span className="tag-carrera">{c.estudiante?.carrera}</span>
-                            <br />
-                            <small>
-                              {c.estudiante?.practica === 'PRACTICA_1' ? 'Práctica 1' : 'Práctica 2'}
-                            </small>
-                          </td>
-                          <td>
-                            <strong>{c.motivo}</strong> ({c.medio})
-                            <p className="texto-detalle">{c.descripcion}</p>
-                            {c.respuesta && (
-                              <p className="texto-respuesta">
-                                <strong>Resp:</strong> {c.respuesta}
-                              </p>
-                            )}
-                            {c.acuerdos && (
-                              <p className="texto-acuerdo">
-                                <strong>Acuerdo:</strong> {c.acuerdos}
-                              </p>
-                            )}
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleEstado(c)}
-                              title="Clic para cambiar estado"
-                              className={`badge-estado ${
-                                c.estado === 'PENDIENTE' ? 'pendiente' : 'resuelta'
-                              }`}
-                            >
-                              {c.estado === 'PENDIENTE' ? 'PENDIENTE' : 'RESUELTA'}
-                            </button>
-                          </td>
-                          <td>
-                            {c.atendidoPor?.nombre}
-                            <br />
-                            <small>{c.atendidoPor?.rol}</small>
-                          </td>
-                          <td>
-                            <div className="acciones-fila">
+                      consultasPaginadas.map((c) => {
+                        const est = c.inscripcion?.estudiante;
+                        return (
+                          <tr key={c.id_consulta}>
+                            <td>
+                              {new Date(c.fecha_hora).toLocaleString('es-CL', {
+                                dateStyle: 'short',
+                                timeStyle: 'short',
+                              })}
+                            </td>
+                            <td>
+                              <strong>{nombreCompleto(est)}</strong>
+                              <br />
+                              <small>{est?.rut}</small>
+                            </td>
+                            <td>
+                              <span className="tag-carrera">{est?.carrera?.codigo}</span>
+                              <br />
+                              <small>
+                                {etiquetaPractica(c.inscripcion)} · {c.inscripcion?.seccion?.periodo?.codigo}
+                              </small>
+                            </td>
+                            <td>
+                              <strong>{c.categoria?.nombre}</strong> ({MEDIOS_ATENCION[c.medio_atencion]})
+                              <p className="texto-detalle">{c.descripcion}</p>
+                              {c.respuesta && (
+                                <p className="texto-respuesta">
+                                  <strong>Resp:</strong> {c.respuesta}
+                                </p>
+                              )}
+                            </td>
+                            <td>
                               <button
                                 type="button"
-                                className="btn-accion-tabla"
-                                onClick={() => abrirModalEditarConsulta(c)}
-                                title="Editar registro"
+                                onClick={() => handleToggleEstado(c)}
+                                title="Clic para cambiar estado"
+                                className={`badge-estado ${c.estado === 'PENDIENTE' ? 'pendiente' : 'resuelta'}`}
                               >
-                                Editar
+                                {c.estado}
                               </button>
-                              <button
-                                type="button"
-                                className="btn-accion-tabla anular"
-                                onClick={() => handleAnularConsulta(c)}
-                                title="Anular registro"
-                              >
-                                Anular
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
+                            </td>
+                            <td>
+                              {nombreCompleto(c.usuario)}
+                              <br />
+                              <small>{c.usuario?.rol?.nombre}</small>
+                            </td>
+                            <td>
+                              <div className="acciones-fila">
+                                <button
+                                  type="button"
+                                  className="btn-accion-tabla"
+                                  onClick={() => abrirModalEditarConsulta(c)}
+                                  title="Editar registro"
+                                >
+                                  Editar
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-accion-tabla anular"
+                                  onClick={() => handleAnularConsulta(c)}
+                                  title="Anular registro"
+                                >
+                                  Anular
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -809,32 +829,25 @@ export default function RegistrarConsulta() {
             /* MODO 2: VISTA AGRUPADA POR EXPEDIENTE DE ESTUDIANTE */
             <div className="lista-expedientes">
               {expedientesAgrupados.length === 0 ? (
-                <div className="celda-vacia">
-                  No hay expedientes que coincidan con los filtros.
-                </div>
+                <div className="celda-vacia">No hay expedientes que coincidan con los filtros.</div>
               ) : (
                 expedientesAgrupados.map((grupo) => (
-                  <div key={grupo.estudiante.id} className="card-expediente">
+                  <div key={grupo.estudiante.id_estudiante} className="card-expediente">
                     <div>
                       <div className="expediente-titulo">
-                        <strong className="expediente-nombre">
-                          {grupo.estudiante.nombres} {grupo.estudiante.apellidos}
-                        </strong>
-                        <span className="tag-carrera">{grupo.estudiante.carrera}</span>
-                        <span className="expediente-practica">
-                          {grupo.estudiante.practica === 'PRACTICA_1' ? 'Práctica 1' : 'Práctica 2'}
-                        </span>
+                        <strong className="expediente-nombre">{nombreCompleto(grupo.estudiante)}</strong>
+                        <span className="tag-carrera">{grupo.estudiante.carrera?.codigo}</span>
+                        <span className="expediente-practica">{grupo.practicas}</span>
                       </div>
                       <div className="expediente-sub">
-                        RUT: {grupo.estudiante.rut} • {grupo.estudiante.email} • Última atención:{' '}
-                        {new Date(grupo.ultimaFecha).toLocaleDateString('es-CL')}
+                        RUT: {grupo.estudiante.rut} • {grupo.estudiante.correo_institucional} • Última
+                        atención: {new Date(grupo.ultimaFecha).toLocaleDateString('es-CL')}
                       </div>
                     </div>
 
                     <div className="expediente-acciones">
                       <span className="pill-consultas">
-                        {grupo.consultas.length}{' '}
-                        {grupo.consultas.length === 1 ? 'consulta' : 'consultas'}
+                        {grupo.consultas.length} {grupo.consultas.length === 1 ? 'consulta' : 'consultas'}
                       </span>
 
                       {grupo.pendientes > 0 && (
@@ -867,44 +880,38 @@ export default function RegistrarConsulta() {
           setModalConsultaAbierto(false);
           setConsultaEditando(null);
         }}
-        titulo={
-          consultaEditando
-            ? 'Editar Consulta / Seguimiento'
-            : 'Registrar Nueva Consulta / Atención'
-        }
+        titulo={consultaEditando ? 'Editar Consulta / Seguimiento' : 'Registrar Nueva Consulta / Atención'}
       >
         {mensaje && (
-          <div className={mensaje.tipo === 'exito' ? 'alerta-exito' : 'alerta-error'}>
-            {mensaje.texto}
-          </div>
+          <div className={mensaje.tipo === 'exito' ? 'alerta-exito' : 'alerta-error'}>{mensaje.texto}</div>
         )}
 
         <form onSubmit={handleSubmitConsulta}>
           <div className="campo busq-wrap">
-            <label>Estudiante UBB *</label>
+            <label>Estudiante UBB (inscripción de práctica) *</label>
             <div className="busq-input-box">
               <input
                 type="text"
                 disabled={Boolean(consultaEditando)}
-                value={busquedaEstudiante}
-                onFocus={() => !consultaEditando && setMostrarListaEstudiantes(true)}
-                onBlur={() => setTimeout(() => setMostrarListaEstudiantes(false), 150)}
+                value={busquedaInscripcion}
+                onFocus={() => !consultaEditando && setMostrarListaInscripciones(true)}
+                onBlur={() => setTimeout(() => setMostrarListaInscripciones(false), 150)}
                 onChange={(e) => {
-                  setBusquedaEstudiante(e.target.value);
-                  if (formConsulta.estudianteId) {
-                    setFormConsulta((prev) => ({ ...prev, estudianteId: '' }));
+                  setBusquedaInscripcion(e.target.value);
+                  if (formConsulta.id_inscripcion) {
+                    setFormConsulta((prev) => ({ ...prev, id_inscripcion: '' }));
                   }
-                  setMostrarListaEstudiantes(true);
+                  setMostrarListaInscripciones(true);
                 }}
                 placeholder="Buscar por RUT, nombre, apellido o correo..."
                 className={`busq-input ${
-                  busquedaEstudiante.trim() && !formConsulta.estudianteId ? 'aviso' : ''
+                  busquedaInscripcion.trim() && !formConsulta.id_inscripcion ? 'aviso' : ''
                 }`}
               />
-              {busquedaEstudiante && !consultaEditando && (
+              {busquedaInscripcion && !consultaEditando && (
                 <button
                   type="button"
-                  onClick={() => handleSeleccionarEstudiante(null)}
+                  onClick={() => handleSeleccionarInscripcion(null)}
                   title="Limpiar estudiante"
                   className="busq-limpiar"
                 >
@@ -913,33 +920,34 @@ export default function RegistrarConsulta() {
               )}
             </div>
 
-            {mostrarListaEstudiantes && !consultaEditando && (
+            {mostrarListaInscripciones && !consultaEditando && (
               <div className="busq-dropdown">
-                {estudiantesFiltrados.length === 0 ? (
+                {inscripcionesFiltradas.length === 0 ? (
                   <div className="busq-vacio">
-                    <span>No se encontraron estudiantes con "{busquedaEstudiante}"</span>
+                    <span>No se encontraron estudiantes con "{busquedaInscripcion}"</span>
                     <button
                       type="button"
                       onMouseDown={handleCrearEstudianteDesdeBusqueda}
                       className="btn-primario-inline btn-crear-rapido"
                     >
-                      + Registrar "{busquedaEstudiante}" como Nuevo Estudiante
+                      + Registrar "{busquedaInscripcion}" como Nuevo Estudiante
                     </button>
                   </div>
                 ) : (
-                  estudiantesFiltrados.map((est) => {
-                    const seleccionado = String(formConsulta.estudianteId) === String(est.id);
+                  inscripcionesFiltradas.map((insc) => {
+                    const est = insc.estudiante;
+                    const seleccionado = String(formConsulta.id_inscripcion) === String(insc.id_inscripcion);
                     return (
                       <div
-                        key={est.id}
-                        onMouseDown={() => handleSeleccionarEstudiante(est)}
+                        key={insc.id_inscripcion}
+                        onMouseDown={() => handleSeleccionarInscripcion(insc)}
                         className={`busq-opcion ${seleccionado ? 'seleccionado' : ''}`}
                       >
                         <span>
-                          <strong>{est.rut}</strong> — {est.apellidos}, {est.nombres}
+                          <strong>{est.rut}</strong> — {apellidosDe(est)}, {est.nombres}
                         </span>
                         <span className="busq-opcion-tag">
-                          {est.carrera} ({est.practica === 'PRACTICA_1' ? 'P1' : 'P2'})
+                          {est.carrera?.codigo} (P{numeroPractica(insc)} {insc.seccion?.periodo?.codigo})
                         </span>
                       </div>
                     );
@@ -953,25 +961,27 @@ export default function RegistrarConsulta() {
             <div className="campo">
               <label>Medio de Atención</label>
               <select
-                value={formConsulta.medio}
-                onChange={(e) => setFormConsulta({ ...formConsulta, medio: e.target.value })}
+                value={formConsulta.medio_atencion}
+                onChange={(e) => setFormConsulta({ ...formConsulta, medio_atencion: e.target.value })}
               >
-                <option value="PRESENCIAL">Presencial</option>
-                <option value="VIDEOCONFERENCIA">Videollamada (Zoom/Meet)</option>
-                <option value="CORREO">Correo Electrónico</option>
-                <option value="OTRO">Otro</option>
+                {Object.entries(MEDIOS_ATENCION).map(([valor, etiqueta]) => (
+                  <option key={valor} value={valor}>
+                    {etiqueta}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div className="campo">
-              <label>Motivo / Categoría</label>
+              <label>Categoría *</label>
               <select
-                value={formConsulta.motivo}
-                onChange={(e) => setFormConsulta({ ...formConsulta, motivo: e.target.value })}
+                value={formConsulta.id_categoria}
+                onChange={(e) => setFormConsulta({ ...formConsulta, id_categoria: e.target.value })}
+                required
               >
-                {MOTIVOS_OPCIONES.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
+                {catalogos.categorias.map((cat) => (
+                  <option key={cat.id_categoria} value={String(cat.id_categoria)}>
+                    {cat.nombre}
                   </option>
                 ))}
               </select>
@@ -996,44 +1006,31 @@ export default function RegistrarConsulta() {
               rows="2"
               maxLength={2000}
               value={formConsulta.respuesta}
-              onChange={(e) => setFormConsulta({ ...formConsulta, respuesta: e.target.value })}
+              onChange={(e) => {
+                const val = e.target.value;
+                setFormConsulta((prev) => ({
+                  ...prev,
+                  respuesta: val,
+                  // Al registrar, se sugiere RESUELTA si hay respuesta (se puede cambiar abajo)
+                  estado: !consultaEditando ? (val.trim() ? 'RESUELTA' : 'PENDIENTE') : prev.estado,
+                }));
+              }}
               placeholder="Orientación o solución entregada..."
             />
           </div>
 
-          <div className="fila-2">
-            <div className="campo">
-              <label>Acuerdos / Compromisos</label>
-              <input
-                type="text"
-                maxLength={1000}
-                value={formConsulta.acuerdos}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setFormConsulta((prev) => ({
-                    ...prev,
-                    acuerdos: val,
-                    estado: !consultaEditando
-                      ? val.trim()
-                        ? 'PENDIENTE'
-                        : 'RESUELTA'
-                      : prev.estado,
-                  }));
-                }}
-                placeholder="Ej: Enviar formulario F1 corregido antes del viernes"
-              />
-            </div>
-
-            <div className="campo">
-              <label>Estado de Seguimiento</label>
-              <select
-                value={formConsulta.estado}
-                onChange={(e) => setFormConsulta({ ...formConsulta, estado: e.target.value })}
-              >
-                <option value="RESUELTA">Resuelta / Cerrada</option>
-                <option value="PENDIENTE">Pendiente de cumplimiento</option>
-              </select>
-            </div>
+          <div className="campo">
+            <label>Estado de Seguimiento</label>
+            <select
+              value={formConsulta.estado}
+              onChange={(e) => setFormConsulta({ ...formConsulta, estado: e.target.value })}
+            >
+              {Object.entries(ESTADOS_CONSULTA).map(([valor, etiqueta]) => (
+                <option key={valor} value={valor}>
+                  {etiqueta}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="modal-footer">
@@ -1048,17 +1045,13 @@ export default function RegistrarConsulta() {
               Cancelar
             </button>
             <button type="submit" disabled={cargando} className="btn-primario-inline">
-              {cargando
-                ? 'Guardando...'
-                : consultaEditando
-                ? 'Guardar Cambios'
-                : 'Registrar Consulta'}
+              {cargando ? 'Guardando...' : consultaEditando ? 'Guardar Cambios' : 'Registrar Consulta'}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* MODAL 2: REGISTRAR NUEVO ESTUDIANTE */}
+      {/* MODAL 2: REGISTRAR NUEVO ESTUDIANTE (Y SU INSCRIPCIÓN) */}
       <Modal
         abierto={modalEstudianteAbierto}
         cerrarAlHacerClickAfuera={false}
@@ -1066,9 +1059,7 @@ export default function RegistrarConsulta() {
         titulo="Registrar Nuevo Estudiante UBB"
       >
         {mensaje && (
-          <div className={mensaje.tipo === 'exito' ? 'alerta-exito' : 'alerta-error'}>
-            {mensaje.texto}
-          </div>
+          <div className={mensaje.tipo === 'exito' ? 'alerta-exito' : 'alerta-error'}>{mensaje.texto}</div>
         )}
 
         <form onSubmit={handleSubmitEstudiante}>
@@ -1078,9 +1069,7 @@ export default function RegistrarConsulta() {
               <input
                 placeholder="Ej: 21.123.456-7"
                 value={formEstudiante.rut}
-                onChange={(e) =>
-                  setFormEstudiante({ ...formEstudiante, rut: formatearRut(e.target.value) })
-                }
+                onChange={(e) => setFormEstudiante({ ...formEstudiante, rut: formatearRut(e.target.value) })}
                 required
               />
             </div>
@@ -1090,42 +1079,48 @@ export default function RegistrarConsulta() {
                 type="email"
                 maxLength={100}
                 placeholder="nombre@alumnos.ubiobio.cl"
-                value={formEstudiante.email}
-                onChange={(e) => setFormEstudiante({ ...formEstudiante, email: e.target.value })}
+                value={formEstudiante.correo_institucional}
+                onChange={(e) =>
+                  setFormEstudiante({ ...formEstudiante, correo_institucional: e.target.value })
+                }
                 required
               />
             </div>
           </div>
 
+          <div className="campo">
+            <label>Nombres *</label>
+            <input
+              placeholder="Ej: María José"
+              maxLength={60}
+              value={formEstudiante.nombres}
+              onChange={(e) => setFormEstudiante({ ...formEstudiante, nombres: soloLetras(e.target.value) })}
+              required
+            />
+          </div>
+
           <div className="fila-2">
             <div className="campo">
-              <label>Nombres *</label>
+              <label>Apellido Paterno *</label>
               <input
-                placeholder="Ej: María José"
-                maxLength={60}
-                value={formEstudiante.nombres}
+                placeholder="Ej: Pérez"
+                maxLength={40}
+                value={formEstudiante.apellido_paterno}
                 onChange={(e) =>
-                  setFormEstudiante({
-                    ...formEstudiante,
-                    nombres: e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'.-]/g, ''),
-                  })
+                  setFormEstudiante({ ...formEstudiante, apellido_paterno: soloLetras(e.target.value) })
                 }
                 required
               />
             </div>
             <div className="campo">
-              <label>Apellidos *</label>
+              <label>Apellido Materno</label>
               <input
-                placeholder="Ej: Pérez Soto"
-                maxLength={80}
-                value={formEstudiante.apellidos}
+                placeholder="Ej: Soto"
+                maxLength={40}
+                value={formEstudiante.apellido_materno}
                 onChange={(e) =>
-                  setFormEstudiante({
-                    ...formEstudiante,
-                    apellidos: e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'.-]/g, ''),
-                  })
+                  setFormEstudiante({ ...formEstudiante, apellido_materno: soloLetras(e.target.value) })
                 }
-                required
               />
             </div>
           </div>
@@ -1134,57 +1129,105 @@ export default function RegistrarConsulta() {
             <div className="campo">
               <label>Carrera *</label>
               <select
-                value={formEstudiante.carrera}
-                onChange={(e) => setFormEstudiante({ ...formEstudiante, carrera: e.target.value })}
+                value={formEstudiante.id_carrera}
+                onChange={(e) =>
+                  setFormEstudiante({
+                    ...formEstudiante,
+                    id_carrera: e.target.value,
+                    id_seccion: primeraSeccionDe(catalogos.secciones, e.target.value),
+                  })
+                }
+                required
               >
-                <option value="ICInf">ICInf (Civil Informática)</option>
-                <option value="IECI">IECI (Ejecución Informática)</option>
+                {catalogos.carreras.map((c) => (
+                  <option key={c.id_carrera} value={String(c.id_carrera)}>
+                    {c.codigo} ({c.nombre})
+                  </option>
+                ))}
               </select>
             </div>
             <div className="campo">
-              <label>Práctica *</label>
+              <label>Sede *</label>
               <select
-                value={formEstudiante.practica}
-                onChange={(e) => setFormEstudiante({ ...formEstudiante, practica: e.target.value })}
+                value={formEstudiante.id_sede}
+                onChange={(e) => setFormEstudiante({ ...formEstudiante, id_sede: e.target.value })}
+                required
               >
-                <option value="PRACTICA_1">Práctica 1</option>
-                <option value="PRACTICA_2">Práctica 2</option>
+                {catalogos.sedes.map((s) => (
+                  <option key={s.id_sede} value={String(s.id_sede)}>
+                    {s.nombre}
+                  </option>
+                ))}
               </select>
             </div>
+          </div>
+
+          <div className="campo">
+            <label>Práctica / Sección (periodo activo) *</label>
+            <select
+              value={formEstudiante.id_seccion}
+              onChange={(e) => setFormEstudiante({ ...formEstudiante, id_seccion: e.target.value })}
+              required
+            >
+              {seccionesDeCarrera.length === 0 ? (
+                <option value="">No hay secciones disponibles para esta carrera</option>
+              ) : (
+                seccionesDeCarrera.map((s) => (
+                  <option key={s.id_seccion} value={String(s.id_seccion)}>
+                    {s.asignatura?.nombre} — Sección {s.numero_seccion} ({s.periodo?.codigo})
+                  </option>
+                ))
+              )}
+            </select>
           </div>
 
           <div className="fila-2">
             <div className="campo">
-              <label>Semestre *</label>
+              <label>Código de Plan *</label>
               <input
-                placeholder="2026-2"
-                value={formEstudiante.semestre}
-                onChange={(e) => setFormEstudiante({ ...formEstudiante, semestre: e.target.value })}
+                placeholder="Ej: ICINF-2016"
+                maxLength={20}
+                value={formEstudiante.codigo_plan}
+                onChange={(e) =>
+                  setFormEstudiante({
+                    ...formEstudiante,
+                    codigo_plan: e.target.value.replace(/[^a-zA-Z0-9-]/g, '').toUpperCase(),
+                  })
+                }
                 required
               />
             </div>
             <div className="campo">
-              <label>Teléfono (Opcional)</label>
+              <label>Año de Ingreso (cohorte) *</label>
               <input
-                placeholder="+56 9 12345678"
-                maxLength={16}
-                value={formEstudiante.telefono}
-                onChange={(e) =>
-                  setFormEstudiante({
-                    ...formEstudiante,
-                    telefono: e.target.value.replace(/[^0-9+\s]/g, ''),
-                  })
-                }
+                type="number"
+                min={1990}
+                max={ANIO_ACTUAL}
+                placeholder={String(ANIO_ACTUAL - 3)}
+                value={formEstudiante.anio_ingreso}
+                onChange={(e) => setFormEstudiante({ ...formEstudiante, anio_ingreso: e.target.value })}
+                required
               />
             </div>
           </div>
 
+          <div className="campo">
+            <label>Teléfono (Opcional)</label>
+            <input
+              placeholder="+56 9 12345678"
+              maxLength={16}
+              value={formEstudiante.telefono}
+              onChange={(e) =>
+                setFormEstudiante({
+                  ...formEstudiante,
+                  telefono: e.target.value.replace(/[^0-9+\s]/g, ''),
+                })
+              }
+            />
+          </div>
+
           <div className="modal-footer">
-            <button
-              type="button"
-              className="btn-cancelar"
-              onClick={() => setModalEstudianteAbierto(false)}
-            >
+            <button type="button" className="btn-cancelar" onClick={() => setModalEstudianteAbierto(false)}>
               Cancelar
             </button>
             <button type="submit" disabled={cargando} className="btn-primario-inline">
@@ -1199,68 +1242,55 @@ export default function RegistrarConsulta() {
         abierto={Boolean(expedienteSeleccionado)}
         onCerrar={() => setExpedienteSeleccionado(null)}
         titulo={
-          expedienteSeleccionado
-            ? `Expediente: ${expedienteSeleccionado.estudiante.nombres} ${expedienteSeleccionado.estudiante.apellidos}`
-            : ''
+          expedienteSeleccionado ? `Expediente: ${nombreCompleto(expedienteSeleccionado.estudiante)}` : ''
         }
       >
         {expedienteSeleccionado && (
           <div className="expediente-modal-body">
             <div className="expediente-ficha">
-              <strong>RUT:</strong> {expedienteSeleccionado.estudiante.rut} |{' '}
-              <strong>Carrera:</strong> {expedienteSeleccionado.estudiante.carrera} (
-              {expedienteSeleccionado.estudiante.practica === 'PRACTICA_1'
-                ? 'Práctica 1'
-                : 'Práctica 2'}
-              ) | <strong>Correo:</strong> {expedienteSeleccionado.estudiante.email}
+              <strong>RUT:</strong> {expedienteSeleccionado.estudiante.rut} | <strong>Carrera:</strong>{' '}
+              {expedienteSeleccionado.estudiante.carrera?.codigo} ({expedienteSeleccionado.practicas}) |{' '}
+              <strong>Sede:</strong> {expedienteSeleccionado.estudiante.sede?.nombre} |{' '}
+              <strong>Correo:</strong> {expedienteSeleccionado.estudiante.correo_institucional}
             </div>
 
             <div className="expediente-timeline">
-              {expedienteSeleccionado.consultas.map((c) => (
-                <div key={c.id} className="timeline-item">
-                  <div className="timeline-header">
-                    <span>
-                      {new Date(c.fecha).toLocaleString('es-CL', {
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      })}{' '}
-                      • Atendido por <strong>{c.atendidoPor?.nombre}</strong>
-                    </span>
-                    <span
-                      className={
-                        c.estado === 'PENDIENTE'
-                          ? 'timeline-estado-pendiente'
-                          : 'timeline-estado-resuelta'
-                      }
-                    >
-                      {c.estado}
-                    </span>
-                  </div>
+              {expedienteSeleccionado.consultas.map((c) => {
+                return (
+                  <div key={c.id_consulta} className="timeline-item">
+                    <div className="timeline-header">
+                      <span>
+                        {new Date(c.fecha_hora).toLocaleString('es-CL', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}{' '}
+                        • Atendido por <strong>{nombreCompleto(c.usuario)}</strong>
+                      </span>
+                      <span
+                        className={
+                          c.estado === 'PENDIENTE' ? 'timeline-estado-pendiente' : 'timeline-estado-resuelta'
+                        }
+                      >
+                        {c.estado}
+                      </span>
+                    </div>
 
-                  <div className="timeline-motivo">
-                    {c.motivo} ({c.medio})
+                    <div className="timeline-motivo">
+                      {c.categoria?.nombre} ({MEDIOS_ATENCION[c.medio_atencion]}) · {etiquetaPractica(c.inscripcion)}
+                    </div>
+                    <p className="timeline-desc">{c.descripcion}</p>
+                    {c.respuesta && (
+                      <p className="texto-respuesta">
+                        <strong>Resp:</strong> {c.respuesta}
+                      </p>
+                    )}
                   </div>
-                  <p className="timeline-desc">{c.descripcion}</p>
-                  {c.respuesta && (
-                    <p className="texto-respuesta">
-                      <strong>Resp:</strong> {c.respuesta}
-                    </p>
-                  )}
-                  {c.acuerdos && (
-                    <p className="texto-acuerdo">
-                      <strong>Acuerdo:</strong> {c.acuerdos}
-                    </p>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="modal-footer">
-              <button
-                type="button"
-                className="btn-cancelar"
-                onClick={() => setExpedienteSeleccionado(null)}
-              >
+              <button type="button" className="btn-cancelar" onClick={() => setExpedienteSeleccionado(null)}>
                 Cerrar Expediente
               </button>
             </div>

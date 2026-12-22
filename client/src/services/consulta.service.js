@@ -1,10 +1,17 @@
 import { pedir } from './http.js';
 
-export function obtenerEstudiantes(q = '') {
-  const query = q ? `?q=${encodeURIComponent(q)}` : '';
-  return pedir(`/consultas/estudiantes${query}`);
+// { categorias, carreras, sedes, secciones (periodo activo), medios }
+export function obtenerCatalogos() {
+  return pedir('/consultas/catalogos');
 }
 
+// Inscripciones de práctica (estudiante + sección), a las que se asocia cada consulta
+export function obtenerInscripciones(q = '') {
+  const query = q ? `?q=${encodeURIComponent(q)}` : '';
+  return pedir(`/consultas/inscripciones${query}`);
+}
+
+// Crea el estudiante y lo inscribe en la sección indicada (id_seccion)
 export function crearEstudiante(datos) {
   return pedir('/consultas/estudiantes', { method: 'POST', body: datos });
 }
