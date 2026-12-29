@@ -53,12 +53,114 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+}
+
+.marca-ubb {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+}
+
+.marca-ubb span {
+  color: #dbeafe;
+  font-size: 0.86rem;
+}
+
+.navegacion-ubb {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.navegacion-ubb a {
+  color: #dbeafe;
+  padding: 0.45rem 0.7rem;
+  border-radius: 6px;
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.navegacion-ubb a:hover,
+.navegacion-ubb a[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
 }
 
 .usuario-info {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.titulo-periodos {
+  margin: 0 0 0.35rem;
+  color: #003366;
+}
+
+.estado-periodo {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.estado-periodo.activo {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.estado-periodo.inactivo {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.acciones-periodo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.btn-accion-periodo {
+  padding: 6px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background: #fff;
+  color: #334155;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.btn-accion-periodo:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.btn-accion-periodo.eliminar {
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.btn-accion-periodo:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.campo-periodo-activo {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.25rem;
+  color: #334155;
+  font-size: 0.9rem;
+}
+
+.campo-periodo-activo input {
+  width: auto;
+  margin: 0;
 }
 
 .badge-rol {
@@ -92,6 +194,10 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 14px;
   margin-bottom: 18px;
+}
+
+.periodos-resumen {
+  max-width: 320px;
 }
 
 .kpi-card {
@@ -349,6 +455,15 @@ textarea:focus {
 @media (max-width: 640px) {
   .fila-2 {
     grid-template-columns: 1fr;
+  }
+
+  .topbar-ubb {
+    padding: 0.9rem 1rem;
+  }
+
+  .usuario-info {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 
@@ -719,22 +834,23 @@ textarea:focus {
   font-size: 0.85rem;
 }
 
-.alerta-error {
-  background: #fee2e2;
-  color: #b91c1c;
+.alerta-error,
+.alerta-exito {
   padding: 10px 12px;
   border-radius: 6px;
   margin-bottom: 1rem;
   font-size: 0.88rem;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+}
+
+.alerta-error {
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 .alerta-exito {
   background: #dcfce7;
   color: #15803d;
-  padding: 10px 12px;
-  border-radius: 6px;
-  margin-bottom: 1rem;
-  font-size: 0.88rem;
 }
 
 /* Buscador filtrable de estudiante */
