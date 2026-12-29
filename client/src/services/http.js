@@ -44,11 +44,13 @@ export async function pedir(ruta, opciones = {}) {
   try {
     datos = texto ? JSON.parse(texto) : {};
   } catch {
-    datos = {}; // la respuesta no era JSON
+    // La respuesta no era JSON; se conserva el objeto vacío.
   }
 
   if (!respuesta.ok) {
-    throw new Error(datos.mensaje || 'Ocurrió un error');
+    const error = new Error(datos.mensaje || 'Ocurrió un error');
+    error.campo = datos.campo;
+    throw error;
   }
 
   return datos;
