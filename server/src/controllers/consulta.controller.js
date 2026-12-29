@@ -1,7 +1,5 @@
 import {
   obtenerCatalogosService,
-  listarInscripcionesService,
-  crearEstudianteService,
   listarConsultasService,
   registrarConsultaService,
   actualizarConsultaService,
@@ -23,28 +21,6 @@ export const obtenerCatalogos = async (req, res, next) => {
     return res.status(200).json({ data: catalogos });
   } catch (error) {
     next(error);
-  }
-};
-
-export const listarInscripciones = async (req, res, next) => {
-  try {
-    const { q } = req.query;
-    const inscripciones = await listarInscripcionesService(q || '');
-    return res.status(200).json({ data: inscripciones });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const registrarEstudiante = async (req, res, next) => {
-  try {
-    const inscripcion = await crearEstudianteService(req.body, req.usuario);
-    return res.status(201).json({
-      message: 'Estudiante registrado e inscrito exitosamente.',
-      data: inscripcion,
-    });
-  } catch (error) {
-    responderError(res, next, error);
   }
 };
 
