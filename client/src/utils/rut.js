@@ -3,6 +3,10 @@ export function limpiarRut(rut = '') {
   return String(rut).replace(/[^0-9kK]/g, '').toUpperCase();
 }
 
+export function rutExcedeLimite(rut) {
+  return rut.length > 12 || limpiarRut(rut).length > 9;
+}
+
 // Calcula el dígito verificador con el método módulo 11
 function calcularDv(cuerpo) {
   let suma = 0;
@@ -19,9 +23,19 @@ function calcularDv(cuerpo) {
 
 // true si el RUT tiene 7 u 8 dígitos y el dígito verificador coincide
 export function rutEsValido(rut) {
-  const limpio = limpiarRut(rut);
+  if (typeof rut !== 'string' ||
+    !/^(?:\d{7,8}-?[\dKk]|\d{1,2}\.\d{3}\.\d{3}-[\dKk])$/.test(rut.trim())) return false;
+  const limpio = limpiarRut(rut.trim());
   if (!/^\d{7,8}[0-9K]$/.test(limpio)) return false;
   return calcularDv(limpio.slice(0, -1)) === limpio.slice(-1);
+}
+
+export function rutEmpresaEsValido(rut) {
+  if (typeof rut !== 'string') return false;
+  const valor = rut.trim();
+  if (!/^(?:\d{7,8}-?[\dKk]|\d{1,2}\.\d{3}\.\d{3}-[\dKk])$/.test(valor)) return false;
+  if (/^0+$/.test(limpiarRut(valor).slice(0, -1))) return false;
+  return rutEsValido(valor);
 }
 
 // "123456785" -> "12.345.678-5" (si no parece un RUT, lo devuelve tal cual)
