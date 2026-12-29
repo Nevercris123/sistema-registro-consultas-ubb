@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { getUsuarioActual, logout } from '../services/auth.service.js';
+import { getUsuarioActual } from '../services/auth.service.js';
 import {
   obtenerCatalogos,
   obtenerInscripciones,
@@ -12,6 +11,7 @@ import {
   anularConsulta,
 } from '../services/consulta.service.js';
 import { formatearRut, rutEsValido } from '../utils/rut.js';
+import AppHeader from '../components/AppHeader.jsx';
 import Modal from '../components/Modal.jsx';
 import '../styles/AppUbb.css';
 
@@ -80,7 +80,6 @@ const estudianteVacio = ({ carreras = [], sedes = [], secciones = [] } = {}) => 
 const soloLetras = (valor) => valor.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'.-]/g, '');
 
 export default function RegistrarConsulta() {
-  const navigate = useNavigate();
   const usuario = getUsuarioActual();
 
   const [catalogos, setCatalogos] = useState({
@@ -117,6 +116,13 @@ export default function RegistrarConsulta() {
 
   const [formConsulta, setFormConsulta] = useState(consultaVacia());
   const [formEstudiante, setFormEstudiante] = useState(estudianteVacio());
+
+  useEffect(() => {
+    if (mensaje?.tipo !== 'exito') return undefined;
+
+    const temporizador = window.setTimeout(() => setMensaje(null), 3000);
+    return () => window.clearTimeout(temporizador);
+  }, [mensaje]);
 
   useEffect(() => {
     cargarCatalogos();
@@ -400,11 +406,14 @@ export default function RegistrarConsulta() {
         });
       }
 
-      setConsultaEditando(null);
-      setFormConsulta(consultaVacia(catalogos.categorias));
-      setBusquedaInscripcion('');
-      setModalConsultaAbierto(false);
       cargarDatos();
+      window.setTimeout(() => {
+        setConsultaEditando(null);
+        setFormConsulta(consultaVacia(catalogos.categorias));
+        setBusquedaInscripcion('');
+        setMensaje(null);
+        setModalConsultaAbierto(false);
+      }, 1200);
     } catch (error) {
       setMensaje({
         tipo: 'error',
@@ -479,11 +488,6 @@ export default function RegistrarConsulta() {
     setModalEstudianteAbierto(true);
   };
 
-  const handleCerrarSesion = async () => {
-    await logout();
-    navigate('/');
-  };
-
   const inscripcionesFiltradas = inscripciones.filter((insc) => {
     if (formConsulta.id_inscripcion) return true;
     const q = busquedaInscripcion.trim().toLowerCase();
@@ -501,19 +505,7 @@ export default function RegistrarConsulta() {
 
   return (
     <div className="layout-ubb">
-      <header className="topbar-ubb">
-        <div>
-          <strong>INTRANET PRÁCTICAS UBB</strong> — Registro y Seguimiento de Consultas
-        </div>
-        <div className="usuario-info">
-          <span>
-            {usuario?.nombre} <span className="badge-rol">{usuario?.rol}</span>
-          </span>
-          <button onClick={handleCerrarSesion} className="btn-salir">
-            Cerrar sesión
-          </button>
-        </div>
-      </header>
+      <AppHeader />
 
       <main className="contenido-principal">
         {mensaje && !modalConsultaAbierto && !modalEstudianteAbierto && (
